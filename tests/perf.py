@@ -104,8 +104,12 @@ def run():
             os.getenv("DELAY", "0"),
             flush=True,
         )
+        if os.getenv("SHOT"):
+            p.screenshot(path=os.environ["SHOT"])
         h.evaluate(probe)
         p.evaluate(probe)
+        if rooms and os.getenv("TEAM"):
+            p.evaluate((root / "team.js").read_text())
         coords = p.evaluate(
             """()=>{const r=$('factory').getBoundingClientRect();return ['TRUCK','G'].map(k=>[r.left+spots[k][0]*r.width/1152,r.top+spots[k][1]*r.height/672])}"""
         )
@@ -128,6 +132,11 @@ def run():
             rooms.stdin.write("stats\n")
             rooms.stdin.flush()
             out["load"] = json.loads(rooms.stdout.readline())
+            commands = out["load"].pop("commands")
+            if os.getenv("TEAM"):
+                from team_metrics import metrics
+
+                out["peers"] = metrics(p.evaluate("teamFrames"), commands)
         print(json.dumps(out, ensure_ascii=False), flush=True)
         h.evaluate("send('close')")
         p.wait_for_function("!state")

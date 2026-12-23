@@ -29,14 +29,14 @@ async function exchange() {
 // QoS 0 message cannot corrupt the next position. The receiver never merges
 // arbitrary object paths from the network.
 function fields(m) {
-  const { left, nav, g, ...room } = m
+  const { left, nav, tracks, g, ...room } = m
   const { t, lines, ps, ...game } = g
   const xy = []
   const players = ps.map(({ x, y, ...actor }) => {
     xy.push(x, y)
     return actor
   })
-  return [[left, t, nav, xy], room, game, ...lines, ...players]
+  return [[left, t, nav, xy, tracks], room, game, ...lines, ...players]
 }
 function compact(channel, m, n, now) {
   if (m.phase !== 'work' || m.paused || m.resume || !m.g) {
@@ -68,13 +68,19 @@ function expand(channel, packet, n) {
   const [moving, room, game, a, b, ...actors] = channel.anchor.values.map(
     (v, i) => packet.diff?.[i] ?? v,
   )
-  const [left, t, nav, xy] = moving
+  const [left, t, nav, xy, tracks] = moving
   const ps = actors.map((actor, i) => ({
     ...actor,
     x: xy[i * 2],
     y: xy[i * 2 + 1],
   }))
-  return { ...room, left, nav, g: { ...game, t, ps, lines: [a, b] } }
+  return {
+    ...room,
+    left,
+    nav,
+    ...(tracks ? { tracks } : {}),
+    g: { ...game, t, ps, lines: [a, b] },
+  }
 }
 
 class RelayChannel {

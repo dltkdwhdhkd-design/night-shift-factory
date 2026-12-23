@@ -84,3 +84,46 @@ assert.deepEqual(clean(state), untouched)
 console.log(
   'PASS · local motion, late directions, stopped updates, pause and loss recovery',
 )
+
+const Team = new Function(
+  'E',
+  'performance',
+  source('motion') + '; return TeamMotion',
+)(E, { now: () => now })
+const remote = new Team()
+const team = data()
+team.a = 0
+team.tracks = [null, [1, 0], [181, 182, 183, 184], [-1, 0]]
+team.g.ps[2].auto = 'TRUCK'
+const orig = clean(team)
+remote.update(team)
+assert.equal(remote.sample(0, now), undefined)
+for (const [index, dir] of [
+  [1, 1],
+  [2, 1],
+  [3, -1],
+]) {
+  const x = remote.sample(index, now).x
+  assert.ok((remote.sample(index, now + 270).x - x) * dir > 0.7)
+}
+assert.deepEqual(clean(team), orig)
+const receive = {}
+assert.deepEqual(expand(receive, wire(team, 8, 2600), 8), orig)
+team.tracks[1] = [-1, 0]
+assert.deepEqual(expand(receive, wire(team, 9, 2700), 9), clean(team))
+now += 260
+remote.update(team)
+assert.ok(remote.sample(1, now + 350).x < remote.sample(1, now).x)
+team.g.ps[2].job = { id: 'GEN', left: 20, total: 30 }
+delete team.g.ps[2].auto
+team.tracks[2] = []
+remote.update(team)
+assert.equal(remote.sample(2, now + 400).x, team.g.ps[2].x)
+remote.update({ ...team, a: 1, tracks: [null, [], [], []] })
+assert.equal(remote.sample(1, now).x, team.g.ps[1].x)
+remote.update({ ...team, paused: true })
+assert.equal(remote.sample(3, now), undefined)
+assert.ok(E.path({ x: 5.92, y: 6.5 }, 'TRUCK')[0][0] > 5.92)
+console.log(
+  'PASS · three independent teammate routes, turns, work, spectating, pause',
+)

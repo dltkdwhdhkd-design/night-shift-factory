@@ -11,7 +11,8 @@
     const run = ws.game.run
     ws.game.run = function (seat, packet) {
       const res = run(seat, packet)
-      for (const op of packet.ops) if (op.op === 'go') accepted.push(op.seq)
+      for (const op of packet.ops)
+        if (op.op === 'go' && op.seq < 100000) accepted.push(op.seq)
       return res
     }
   }

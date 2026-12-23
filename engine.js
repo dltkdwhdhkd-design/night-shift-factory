@@ -39,6 +39,13 @@ function path(p, id) {
       let a = []
       for (let k = n; k !== null; k = prev.get(k))
         a.unshift([(k % 24) + 0.5, Math.floor(k / 24) + 0.5])
+      // Already aligned with the outgoing corridor. A new destination
+      // should not pull a moving worker backwards to the tile centre.
+      if (
+        a.length > 1 &&
+        (Math.abs(p.x - a[1][0]) < 0.001 || Math.abs(p.y - a[1][1]) < 0.001)
+      )
+        a.shift()
       return a
     }
     for (const m of [n - 1, n + 1, n - 24, n + 24])

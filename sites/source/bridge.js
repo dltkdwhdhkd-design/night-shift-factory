@@ -69,9 +69,23 @@ function output(ws, list) {
   let messages = ws.messages.splice(0)
   if (ws.r) {
     const m = snapshot(r, ws, list || summary(r))
-    if (!m.teacher && m.phase === 'work' && m.g && r.mode !== 'practice') {
-      const p = r.teams[m.a].g.ps[m.b]
-      m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+    if (m.phase === 'work' && m.g && r.mode !== 'practice') {
+      const ps = r.teams[m.a].g.ps
+      if (!m.teacher) {
+        const p = ps[m.b]
+        m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+      }
+      // Only this team. Waypoints are tile indices, not a list of every
+      // rendered position. One cell is 48 pixels, the grid is 24 cells wide.
+      m.tracks = ps.map((p, i) => {
+        if (i === m.b) return null
+        if (p.dash) return [p.dashX, p.dashY]
+        if (p.auto)
+          return p.auto.route
+            .slice(0, 6)
+            .map(([x, y]) => Math.floor(y) * 24 + Math.floor(x))
+        return p.dx || p.dy ? [p.dx, p.dy] : []
+      })
     }
     messages.push(m)
   }

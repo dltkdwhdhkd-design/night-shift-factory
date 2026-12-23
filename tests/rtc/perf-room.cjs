@@ -45,7 +45,7 @@ let actors = [],
 function enter(i, code) {
   const l = new FactoryLink()
   const act = (op, obj = {}) => l.send(JSON.stringify({ op, ...obj }))
-  const x = { n: 0, updates: 0, worst: 0 }
+  const x = { commands: [], n: 0, updates: 0, worst: 0 }
   actors.push(x)
   l.onmessage = (e) => {
     const m = JSON.parse(e.data)
@@ -65,6 +65,15 @@ function enter(i, code) {
       if (!x.timer) {
         if (!started) started = now
         const step = () => {
+          if (process.env.TEAM && i < 4) {
+            const period = 14 + i
+            if (x.n++ % period !== 0) return
+            const side = (x.commands.length + (i === 1 ? 0 : 1)) % 2
+            const id = side ? 'G' : 'TRUCK'
+            x.commands.push([Date.now(), id])
+            act('go', { id, seq: 100000 * i + x.n })
+            return
+          }
           x.n++
           const v = (x.n + i) % 20 < 10 ? 1 : -1
           act('move', { x: i % 3 ? v : 0, y: i % 3 ? 0 : v, blur: false })
@@ -81,6 +90,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     console.log(
       JSON.stringify({
         clients: actors.length,
+        commands: actors.slice(0, 3).map((a) => a.commands),
         inputs: actors.reduce((s, x) => s + x.n, 0),
         minInputs: Math.min(...actors.map((x) => x.n)),
         maxGap: Math.max(...actors.map((x) => x.worst)),

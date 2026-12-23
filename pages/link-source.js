@@ -52,6 +52,10 @@ return class FactoryLink {
     queueMicrotask(() => this.onopen?.())
   }
   message(m) {
+    if (m.phase && typeof document !== 'undefined') {
+      this.teamMotion ??= new TeamMotion()
+      this.teamMotion.update(m)
+    }
     this.onmessage?.({ data: JSON.stringify(m) })
   }
   notify(notice) {
@@ -71,7 +75,7 @@ return class FactoryLink {
     this.peer = null
     this.links.clear()
     this.lastMove = null
-    this.motion = null
+    this.motion = this.teamMotion = null
     this.channel = null
     this.host = null
     this.game = null
@@ -516,10 +520,33 @@ return class FactoryLink {
     const idle =
       this.host.r &&
       (this.host.r.paused || ['lobby', 'result'].includes(this.host.r.phase))
+    // Forward turns, starts, arrivals, inventory changes and job starts to
+    // the whole affected team. Normal position refreshes stay rate limited.
+    const actions =
+      !idle && this.host.r?.phase === 'work'
+        ? this.host.r.teams.map((team) =>
+            team.g?.ps
+              .map((p) =>
+                [
+                  p.dx,
+                  p.dy,
+                  p.auto?.id,
+                  p.job?.id,
+                  p.h.join(''),
+                  !!p.dash,
+                ].join('/'),
+              )
+              .join('|'),
+          )
+        : null
     for (const [conn, client] of this.links) {
       const seat = client.ws
       if (!seat || !conn.open) continue
-      const fast = client.fast && t - client.sentAt >= 45
+      const action = actions?.[seat.view]
+      const changed = action && action !== client.action
+      const fast =
+        (client.fast && t - client.sentAt >= 45) ||
+        (changed && t - client.sentAt >= 85)
       if (partial && !fast && (!conn.relay || idle || t - client.sentAt < 185))
         continue
       if (
@@ -532,6 +559,7 @@ return class FactoryLink {
       )
         continue
       if (conn.dataChannel?.bufferedAmount > 32000 && seat.r) continue
+      client.action = action
       client.fast = false
       client.lastPhase = seat.r?.phase
       if (!idle) client.sentAt = t

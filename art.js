@@ -925,15 +925,24 @@ function floorWorker(x, y, role, moving, working, time, face) {
   c.drawImage(sprite, -40, -64)
   c.restore()
 }
+function workLabel(p) {
+  const id = p.job?.id || p.auto
+  if (!id) return ''
+  const name = id.startsWith('oil') ? '청소' : machineNames[id]
+  const line = /_([AB])$/.exec(id)?.[1]
+  return (
+    (p.job ? '' : '→ ') + (line ? line + ' ' : '') + name + (p.job ? ' 중' : '')
+  )
+}
+let motionTime = 0,
+  lastSceneTime = 0
 function draw(g, me, frac) {
   c = document.getElementById('factory').getContext('2d')
-  const time = low
-    ? 0
-    : (g.t +
-        (state.paused || state.resume
-          ? 0
-          : Math.min(6, (performance.now() - since) / 50))) /
-      20
+  const now = performance.now()
+  if (!state.paused && !state.resume)
+    motionTime += Math.min(100, now - lastSceneTime) / 1000
+  lastSceneTime = now
+  const time = low ? 0 : motionTime
   let mine = g.ps[me],
     keys = {
       jamA: 'FIX_A',
@@ -1091,11 +1100,12 @@ function draw(g, me, frac) {
       x = p.x,
       y = p.y,
       moving = false
-    if (i === me && localMotion) {
-      x = localMotion.x
-      y = localMotion.y
-      moving = localMotion.moving
-      before = { x: p.x - localMotion.dx, y: p.y - localMotion.dy }
+    const motion = i === me ? localMotion : ws?.teamMotion?.sample(i, now)
+    if (motion) {
+      x = motion.x
+      y = motion.y
+      moving = motion.moving
+      before = { x: p.x - motion.dx, y: p.y - motion.dy }
     } else if (before && Math.hypot(x - before.x, y - before.y) < 3) {
       moving = Math.hypot(x - before.x, y - before.y) > 0.01 && frac < 1
       x = before.x + (x - before.x) * frac
@@ -1108,6 +1118,19 @@ function draw(g, me, frac) {
       oval(x, y + 15, 32, 14, '#ffffac91', 3, ink)
       oval(x, y + 15, 29, 12, '#fff06680', 4, gold)
       oval(x, y + 14, 27, 10, '#fff06a87', 2, 'white')
+    }
+    if (i !== me && moving && motion && !low) {
+      const angle = Math.atan2(motion.dy, motion.dx)
+      local(
+        x,
+        y + 5,
+        1,
+        () => {
+          shape('M30 -6 L39 0 L30 6', null, 7, ink)
+          shape('M30 -6 L39 0 L30 6', null, 3.5, colors[p.role])
+        },
+        angle,
+      )
     }
     if (moving && !low) {
       for (let n = 0; n < 3; n++) {
@@ -1147,7 +1170,16 @@ function draw(g, me, frac) {
       const w = 90
       box(x - w / 2, nameY - 12, w, 25, 8, gold, 2.2)
       label(title, x, nameY + 1, 17)
-    } else tag(title, x, nameY, colors[p.role], 16)
+    } else {
+      const activity = g.lesson ? '' : workLabel(p)
+      tag(
+        title + (activity ? ' ' + activity : ''),
+        x,
+        nameY,
+        colors[p.role],
+        16,
+      )
+    }
     if (held && (me === i || state.teacher)) {
       const warning = p.recall <= 60
       tag(

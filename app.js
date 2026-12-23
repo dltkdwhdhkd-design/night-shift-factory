@@ -1582,8 +1582,10 @@ function play(s) {
     toy(l.toy, 47, 49, 1.88)
   }
   const roster = g.ps
-    .map(
-      (v, i) =>
+    .map((v, i) => {
+      const work = workLabel(v)
+      const held = v.h.map((k) => goods[k]).join(' ')
+      return (
         '<div class="member' +
         (i === s.b ? ' me' : '') +
         '">' +
@@ -1595,10 +1597,10 @@ function play(s) {
         '</b> ' +
         (v.bot ? '<small>봇</small>' : i === s.b ? '<small>나</small>' : '') +
         '<span>' +
-        (v.h.map((k) => goods[k]).join(' ') || '빈손') +
-        (v.job ? ' · ' + machineNames[v.job.id] : '') +
-        '</span></div></div>',
-    )
+        ([held, work].filter(Boolean).join(' · ') || '빈손') +
+        '</span></div></div>'
+      )
+    })
     .join('')
   patch(
     'side',
