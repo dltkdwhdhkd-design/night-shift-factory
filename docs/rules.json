@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "units": "시간은 초, 좌표는 칸, 속도는 칸/초, ms는 밀리초, 틱은 0.05초. 닫힌 구간은 양끝을 포함한다.",
   "room": {
     "teacher": 1,
@@ -35,7 +35,7 @@
     },
     "quick": {
       "shifts": [
-        2
+        1
       ],
       "work": 180,
       "vote": 0,
@@ -44,12 +44,6 @@
     "practice": {
       "work": 120,
       "countdown": 0,
-      "A": "D",
-      "B": "R",
-      "open": [
-        0,
-        30
-      ],
       "deadline": false,
       "firstJamA": 60,
       "botRepairWait": 8,
@@ -58,7 +52,6 @@
       "hintAfter": 8
     },
     "firstA": 0,
-    "firstB": 6,
     "change": 2,
     "minNewOrderTime": 12,
     "resume": 3
@@ -143,23 +136,23 @@
       "heavySeconds": 56,
       "events": [
         {
-          "atSecond": 40,
-          "event": "jamA"
+          "event": "jamA",
+          "atSecond": 60
         },
         {
-          "atSecond": 90,
-          "event": "oilW"
+          "event": "oilW",
+          "atSecond": 108
         },
         {
-          "atSecond": 140,
-          "event": "power"
+          "event": "jamB",
+          "atSecond": 148
         }
       ]
     },
     {
       "shift": 2,
-      "A": "VDRKRD",
-      "B": "RKDVDR",
+      "A": "VDRVRD",
+      "B": "RVDVDR",
       "lightSeconds": 45,
       "heavySeconds": 51,
       "events": [
@@ -250,7 +243,9 @@
     "wrap": {
       "출고": 1.2,
       "기타": 2
-    }
+    },
+    "rocketPacks": 2,
+    "scanSeconds": 1.2
   },
   "heat": {
     "initial": 0,
@@ -295,7 +290,9 @@
       "만료 오름",
       "정밀 성공 내림",
       "공동 순위"
-    ]
+    ],
+    "pairWindow": 12,
+    "pairBonus": 60
   },
   "upgrades": {
     "choose": 1,
@@ -354,5 +351,117 @@
     "roomIdle": 3600,
     "closeWarning": 300,
     "checkpoint": 5
+  },
+  "progression": {
+    "levels": [
+      {
+        "title": "첫 출고",
+        "toy": "D",
+        "detail": "A라인에서 오리 만들기",
+        "deck": 1
+      },
+      {
+        "title": "두 줄 가동",
+        "toy": "R",
+        "detail": "B라인 개방 · 로봇은 전지와 완충 상자",
+        "deck": 1
+      },
+      {
+        "title": "중량 주문",
+        "toy": "V",
+        "detail": "자동차는 원료 3개 · 포장 후 검수",
+        "bDelay": 6,
+        "deck": 2
+      },
+      {
+        "title": "특급 배송",
+        "toy": "K",
+        "detail": "로켓은 충전팩 2개 · 검수 후 출고",
+        "bDelay": 3,
+        "deck": 3
+      }
+    ],
+    "full": [
+      [
+        [
+          0,
+          1
+        ],
+        [
+          35,
+          2
+        ]
+      ],
+      [
+        [
+          0,
+          3
+        ]
+      ],
+      [
+        [
+          0,
+          4
+        ]
+      ]
+    ],
+    "quick": [
+      [
+        0,
+        1
+      ],
+      [
+        25,
+        2
+      ],
+      [
+        65,
+        3
+      ],
+      [
+        115,
+        4
+      ]
+    ],
+    "practice": [
+      [
+        0,
+        1
+      ],
+      [
+        30,
+        2
+      ],
+      [
+        55,
+        3
+      ],
+      [
+        85,
+        4
+      ]
+    ],
+    "quickEvents": [
+      {
+        "event": "jamA",
+        "atSecond": 46
+      },
+      {
+        "event": "oilW",
+        "atSecond": 82
+      },
+      {
+        "event": "power",
+        "atSecond": 106
+      },
+      {
+        "event": "jamB",
+        "atSecond": 136
+      },
+      {
+        "event": "oilE",
+        "atSecond": 158
+      }
+    ]
   }
 }

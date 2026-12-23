@@ -101,7 +101,7 @@ function make() {
 }
 async function test() {
   const h = make()
-  h.act('create', { n: 1 })
+  h.act('create', { n: 1, quick: true })
   await until(() => h.state?.network?.seoulReady)
   const players = Array.from({ length: 4 }, make)
   // Leave one student permanently on the relay.
@@ -142,6 +142,34 @@ async function test() {
     await sleep(65)
   }
   await until(() => players.every((c) => c.state.g.t > t + 30))
+  // Advance the host simulation in bounded chunks. Both routes must
+  // receive the same level and the same in-flight order identifiers.
+  assert.equal(h.state.g.level, 1)
+  for (const [level, tick] of [
+    [2, 500],
+    [3, 1300],
+    [4, 2300],
+    [4, 3200],
+  ]) {
+    const r = h.host.r
+    while (r.teams[0].g.t < tick) {
+      const ticks = Math.min(120, tick - r.teams[0].g.t)
+      h.game.until(r.time + ticks * 50)
+    }
+    r.time = Date.now()
+    h.flush()
+    await until(() =>
+      players.every((c) => c.state.g.t >= tick && c.state.g.level === level),
+    )
+    for (const c of players) {
+      for (const key of ['uid', 'toy', 'scan', 'secondPack'])
+        assert.deepEqual(
+          c.state.g.lines.map((l) => l[key]),
+          h.state.g.lines.map((l) => l[key]),
+        )
+    }
+  }
+  console.log('PASS · all four levels on simultaneous direct and relay routes')
   h.act('end')
   await until(() =>
     players.every((c) => c.state?.phase === 'result' && c.state.synced),

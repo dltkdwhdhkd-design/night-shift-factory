@@ -88,7 +88,6 @@ const ui = read('app.js')
     section(read('app.js'), 'function keyInfo()', 'function manage()'),
     '',
   )
-  .replace('단판 · 2근무 / 3분 03초', '단판 · 2번째 근무만 / 3분 03초')
   .replace('방 자동 종료까지 5분 이내', '수업이 끝나면 방을 닫아 주세요')
   .replace('● 서버 연결됨', '● 플레이 준비 완료')
   .replaceAll('서버 재연결 중', '교사와 다시 연결 중')
@@ -146,6 +145,7 @@ const versioned = html.replace(
   (_, attr, file) => {
     const v = createHash('sha256')
       .update(read('docs/' + file))
+      .update(file === 'app.js' ? read('map.json') + read('rules.json') : '')
       .digest('hex')
       .slice(0, 10)
     return attr + '="' + file + '?v=' + v + '"'

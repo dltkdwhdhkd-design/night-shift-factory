@@ -29,8 +29,8 @@ async function exchange() {
 // fixed for this protocol version. The mask distinguishes null from absent.
 const schemas = [
   'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks',
-  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson',
-  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship',
+  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson level levelAt nextLevel quick pairs duo',
+  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship scan secondPack deckAt',
   'x y role h bot job dash auto target cd ret ping recall msg',
 ].map((keys) => keys.split(' '))
 function packRow(obj, index) {

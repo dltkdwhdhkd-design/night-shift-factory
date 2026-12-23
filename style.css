@@ -2604,3 +2604,165 @@ dialog .error:not([hidden]) {
     font-size: 14px;
   }
 }
+
+/* Shift progression and the matching illustrated order tickets. */
+.lv1 {
+  --level: #ffe27c;
+}
+.lv2 {
+  --level: #68f3cc;
+}
+.lv3 {
+  --level: #ffab80;
+}
+.lv4 {
+  --level: #eba5ff;
+}
+.level-route {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.level-route > div,
+.preview-level {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: linear-gradient(115deg, #223e6c, #11254f);
+  padding: 10px;
+  border: 1px solid #506fa0;
+  border-left: 4px solid var(--level);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 2px #ffffff10,
+    0 3px #081630;
+}
+.level-route b,
+.level-route small {
+  display: block;
+}
+.level-route small {
+  color: var(--level);
+  font-size: 13px;
+}
+.level-route .current {
+  border-color: var(--level);
+}
+.toy-badge {
+  background-size: contain;
+  display: inline-block;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  filter: drop-shadow(0 3px 0 #10173888);
+}
+.preview-level {
+  margin-bottom: 14px;
+}
+.preview-level b,
+.count-level b {
+  color: var(--level);
+}
+.count-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  margin: 0 0 6px;
+}
+#bar .level-badge {
+  padding: 4px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--level);
+  color: var(--level);
+  font-size: 15px;
+  background: #102047;
+  white-space: nowrap;
+}
+#orders button.locked-line {
+  opacity: 1;
+  color: #cbdaef;
+  background:
+    repeating-linear-gradient(-55deg, #ffffff05 0 12px, transparent 12px 24px),
+    #182a4e;
+  border-left-color: #6d819f;
+}
+.locked-line .toy-badge {
+  float: left;
+  margin-right: 8px;
+}
+#orders .locked-line b {
+  color: #ffe590;
+}
+.pair-timer {
+  color: #ffda57;
+}
+#modal .level-route {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 920px), (max-height: 550px) {
+  #bar .level-badge {
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+  .level-badge span {
+    display: none;
+  }
+  .locked-line .toy-badge {
+    width: 30px;
+    height: 30px;
+  }
+  .count-level .toy-badge {
+    width: 32px;
+    height: 32px;
+  }
+  #play #overlay {
+    padding: 6px;
+    line-height: 1.24;
+    font-size: 15px;
+  }
+}
+@media (max-width: 760px) {
+  .level-route {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .level-route > div {
+    gap: 5px;
+    padding: 7px;
+    font-size: 14px;
+  }
+  .level-route .toy-badge {
+    width: 30px;
+    height: 30px;
+  }
+  .level-route small {
+    font-size: 11px;
+  }
+  #orders .locked-line .toy-badge {
+    width: 37px;
+    height: 37px;
+  }
+}
+#modal .roles .avatar {
+  width: 50px;
+  height: 50px;
+}
+#modal .roles .wide {
+  margin: 7px auto;
+  padding: 5px 10px 5px 6px;
+  gap: 9px;
+}
+#modal .roles small {
+  font-size: 13px;
+}
+#modal .level-route > div {
+  padding-block: 6px;
+}
+#modal .level-route .toy-badge {
+  width: 36px;
+  height: 36px;
+}

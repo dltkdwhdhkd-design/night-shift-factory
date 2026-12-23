@@ -182,6 +182,35 @@ async function test() {
   h.act('resume')
   await until(() => players.every((p) => p.state.left < paused))
   console.log('PASS · host refresh, paused clock, same seats, resume')
+  // Skip wall-clock waiting, but simulate every tick and require all 32
+  // seats to agree with the teacher after each work/vote transition.
+  for (const [level, shift] of [
+    [2, 1],
+    [3, 2],
+    [4, 3],
+  ]) {
+    const room = h.host.r
+    for (
+      let i = 0;
+      i < 50 && !(room.phase === 'work' && room.teams[0].g.level === level);
+      i++
+    ) {
+      h.game.until(room.time + 5000)
+    }
+    room.time = Date.now()
+    assert.equal(room.teams[0].g.level, level)
+    h.flush()
+    await until(() =>
+      players.every(
+        (p) =>
+          p.state.phase === 'work' &&
+          p.state.shift === shift &&
+          p.state.g.level === level,
+      ),
+    )
+    assert.equal(h.state.network.online, 32)
+  }
+  console.log('PASS · 32 seats follow four levels across the three shifts')
   h.act('end')
   await until(() => players.every((p) => p.state.phase === 'result'))
   h.act('close')

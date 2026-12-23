@@ -62,7 +62,7 @@ assert.equal(g.points, 128)
 act(g, 3, 'TRUCK')
 assert.equal(g.ships, 1)
 g = game()
-step(g, 120)
+step(g, 700)
 g.heat = 80
 for (let l of g.lines) {
   l.stage = 2
@@ -76,8 +76,11 @@ g.ps[2].y = 7.5
 act(g, 2, 'COOL')
 step(g, 32)
 assert.ok(!g.lock && g.heat <= 60)
-g = game()
-step(g, 2790)
+// Leave a live order in the press across the second shift's outage.
+g = E.create(2, [], 0)
+g.t = 1990
+g.lines[0].end = g.t + g.lines[0].limit
+g.lines[0].m = g.lines[0].toy.mold
 press(g)
 step(g, 9)
 assert.ok(g.events.power)
@@ -185,4 +188,109 @@ for (const [event, device] of [
 }
 console.log(
   'PASS · 첫 출고 11단계, 정밀 대기, 자동 회수 방지, 재입력, 도움 요청',
+)
+
+// Timed progression is the same for every team, independent of throughput.
+g = game()
+assert.equal(g.level, 1)
+assert.equal(g.lines[0].toy.id, 'D')
+assert.equal(E.valid(g, g.ps[0], 'C'), false)
+assert.equal(E.valid(g, g.ps[3], 'BOX_H'), false)
+step(g, 699)
+assert.equal(g.lines[1].stage, 0)
+const first = g.lines[0].uid
+step(g, 1)
+assert.equal(g.level, 2)
+assert.equal(g.lines[0].uid, first)
+assert.equal(g.lines[1].toy.id, 'R')
+assert.equal(E.valid(g, g.ps[0], 'C'), true)
+assert.equal(E.valid(g, g.ps[3], 'BOX_H'), true)
+g = E.create(1, [], 0, false, false, true)
+for (const [tick, level] of [
+  [499, 1],
+  [500, 2],
+  [1299, 2],
+  [1300, 3],
+  [2299, 3],
+  [2300, 4],
+]) {
+  step(g, tick - g.t)
+  assert.equal(g.level, level)
+}
+assert.equal(E.create(2, [], 0).lines[0].toy.id, 'V')
+assert.equal(E.create(3, [], 0).lines[0].toy.id, 'K')
+console.log('PASS · 한 줄 시작, B라인 개방, 진행 중인 주문 보존, 단판 네 단계')
+
+// The power inlet is reachable from this diagonal tile in the path planner.
+assert.equal(E.reach({ x: 11.5, y: 5.499999999999998 }, 'POWER_A'), true)
+g = E.create(3, [], 0)
+l = g.lines[0]
+const tech = g.ps[2]
+tech.x = 10.5
+tech.y = 5.5
+for (const n of [1, 2]) {
+  tech.h = ['PACK']
+  act(g, 2, 'POWER_A')
+  assert.equal(l.power, n === 2)
+  assert.equal(l.secondPack, false)
+  assert.equal(tech.h.length, 0)
+}
+function productAtDock(g, n) {
+  const l = g.lines[n]
+  const p = g.ps[3]
+  Object.assign(l, { stage: 6, owner: 3 })
+  Object.assign(p, { x: 21.5, y: 6.5, h: [l.id] })
+  return p
+}
+p = productAtDock(g, 0)
+act(g, 3, 'TRUCK')
+assert.equal(g.ships, 0)
+assert.equal(E.hint(g, l), 'SCAN')
+assert.equal(E.goal(g, p), 'SCAN')
+p.x = 20.5
+p.y = 8.5
+act(g, 3, 'SCAN')
+step(g, 23)
+assert.equal(l.scan, true)
+step(g, 1)
+assert.equal(l.scan, false)
+assert.equal(E.goal(g, p), 'TRUCK')
+p.x = 21.5
+p.y = 6.5
+act(g, 3, 'TRUCK')
+assert.equal(g.ships, 1)
+assert.equal(g.duo.end, g.t + 240)
+// An expired order must not complete a subsequent inspection.
+g = E.create(2, [], 0)
+p = productAtDock(g, 0)
+p.x = 20.5
+p.y = 8.5
+g.lines[0].end = 10
+act(g, 3, 'SCAN')
+step(g, 30)
+assert.equal(p.job, null)
+assert.deepEqual(p.h, [])
+assert.equal(g.ships, 0)
+assert.equal(g.lost, 1)
+function pairedDelivery(gap, second) {
+  const g = E.create(3, [], 0)
+  step(g, 70)
+  for (const n of [0, second]) {
+    productAtDock(g, n)
+    const l = g.lines[n]
+    l.scan = false
+    l.end = g.t + l.limit
+    act(g, 3, 'TRUCK')
+    if (g.ships === 1) step(g, gap - 1)
+  }
+  return g
+}
+const onTime = pairedDelivery(240, 1)
+const late = pairedDelivery(241, 1)
+assert.equal(onTime.pairs, 1)
+assert.equal(late.pairs, 0)
+assert.equal(onTime.points - late.points, 60)
+assert.equal(pairedDelivery(120, 0).pairs, 0)
+console.log(
+  'PASS · 로켓 이중 충전, 검수 누락 차단, 검수 중 만료, 두 라인 12초 보너스',
 )

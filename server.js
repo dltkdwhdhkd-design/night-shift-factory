@@ -150,6 +150,7 @@ function shift(r) {
         r.rotate ? r.shift - 1 : 0,
         r.mode === 'practice',
         r.lesson,
+        r.mode === 'quick',
       )
       t.g.ps.forEach((p, i) => (p.bot = !r.lesson && !live(t.seats[i])))
       t.votes = Array(4).fill(0)
@@ -158,7 +159,7 @@ function shift(r) {
   else phase(r, 'count', 60)
 }
 function start(r) {
-  r.shift = r.mode === 'quick' ? 2 : 1
+  r.shift = 1
   r.round++
   for (let t of r.teams) {
     t.active = present(t)
@@ -192,6 +193,7 @@ function record(r, t) {
     hits: g.hits,
     tries: g.tries,
     best: g.best,
+    pairs: g.pairs || 0,
     wait: g.wait.slice(),
     cause: m ? causes[g.wait.indexOf(m)] : '대기 없음',
     delay: m / 20,
