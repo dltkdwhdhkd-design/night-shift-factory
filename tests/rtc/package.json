@@ -1,0 +1,12 @@
+{
+  "name": "night-shift-rtc-tests",
+  "private": true,
+  "scripts": {
+    "test": "node classroom.cjs"
+  },
+  "devDependencies": {
+    "@roamhq/wrtc": "0.10.0",
+    "peer": "1.0.2",
+    "ws": "8.23.4"
+  }
+}

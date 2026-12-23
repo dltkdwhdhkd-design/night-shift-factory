@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "build:pages": "node pages/build.mjs"
   },
   "dependencies": {
     "ws": "^8.23.4"
