@@ -29,7 +29,7 @@ function until(time) {
   if (r.paused || r.phase === 'lobby' || r.phase === 'result') r.time = time
   else {
     if (due > 140) {
-      stop(r)
+      if (r.mode !== 'practice') stop(r)
       r.time = time
     } else
       for (let n = 0; n < due; n++) {

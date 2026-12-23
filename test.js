@@ -130,3 +130,59 @@ assert.ok(g.events.jamA)
 step(g, 300)
 assert.ok(g.heat >= 85)
 console.log('PASS · 단판 183초, 연습 시각표')
+
+// The learner may stop to read at any point, even after the usual shift ends.
+g = E.create(1, [], 0, true, true)
+step(g, 2500)
+assert.equal(g.lesson.step, 0)
+assert.deepEqual(g.events, {})
+assert.equal(g.lines[1].stage, 0)
+const route = [
+  'P',
+  'G',
+  'IN_A',
+  'GEN',
+  'POWER_A',
+  'PRESS_A',
+  'PRESS_A',
+  'BOX_S',
+  'PACK_A',
+  'PACK_A',
+  'TRUCK',
+]
+for (const [index, id] of route.entries()) {
+  const role = [0, 0, 0, 2, 2, 1, 1, 3, 3, 3, 3][index]
+  assert.deepEqual(g.lesson, { step: index, role, id })
+  p = g.ps[role]
+  if (index === 6) {
+    step(g, 500)
+    assert.equal(g.lines[0].progress, 40)
+    act(g, role, id)
+  } else {
+    if (index === 9) step(g, 100)
+    if (index === 10) step(g, 200)
+    E.go(g, p, id, E.line(g, id)?.uid)
+    for (let tick = 0; tick < 220 && g.lesson.step === index; tick++) {
+      if (p.job) E.go(g, p, id, E.line(g, id)?.uid)
+      E.step(g)
+    }
+  }
+  assert.equal(g.lesson.step, index + 1, id)
+}
+assert.equal(g.ships, 1)
+assert.equal(g.hits, 1)
+assert.equal(g.points, 0)
+assert.equal(g.lost, 0)
+assert.equal(E.create(1, [], 0, false, true).lesson, undefined)
+g = game()
+for (const [event, device] of [
+  ['power', 'FUSE'],
+  ['jamA', 'FIX_A'],
+]) {
+  g.events[event] = 100
+  assert.equal(E.hint(g, g.lines[0]), device)
+  delete g.events[event]
+}
+console.log(
+  'PASS · 첫 출고 11단계, 정밀 대기, 자동 회수 방지, 재입력, 도움 요청',
+)

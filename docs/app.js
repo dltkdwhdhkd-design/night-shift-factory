@@ -73,17 +73,66 @@ function show(title, html) {
     '<div class="error bad" role="alert" hidden></div>'
   if (!modal.open) modal.showModal()
 }
-function beep(n = 660) {
+function beep(n = 660, delay = 0) {
   if (!vol || !audio) return
-  let a = audio.createOscillator(),
-    v = audio.createGain()
+  const a = audio.createOscillator(),
+    v = audio.createGain(),
+    t = audio.currentTime + delay
   a.frequency.value = n
   a.connect(v)
   v.connect(audio.destination)
-  v.gain.value = vol * 0.12
-  v.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.22)
-  a.start()
-  a.stop(audio.currentTime + 0.23)
+  v.gain.setValueAtTime(0, t)
+  v.gain.linearRampToValueAtTime(vol * 0.12, t + 0.008)
+  v.gain.exponentialRampToValueAtTime(0.001, t + 0.22)
+  a.start(t)
+  a.stop(t + 0.23)
+}
+function chime(...tones) {
+  tones.forEach((n, i) => beep(n, i * 0.09))
+}
+function feedback(before, s) {
+  const g = s.g
+  if (!vol || g.t <= before.t || s.paused || s.resume) return
+  if (g.ships > before.ships)
+    return chime(523, 659, 784, g.streak > 1 ? 1319 : 1047)
+  if (g.lost > before.lost) return chime(330, 220)
+  if (Object.keys(g.events).some((k) => !before.events[k]))
+    return chime(196, 247)
+  if (g.hits > before.hits) return chime(784, 1175)
+  if (g.tries > before.tries) return chime(440, 330)
+  const p = g.ps[s.b]
+  if (
+    p &&
+    g.pings.some(
+      (q) =>
+        q.by !== p.role &&
+        !before.pings.some((b) => b.end === q.end && b.by === q.by),
+    )
+  )
+    return chime(587, 880)
+  if (
+    g.lines.some(
+      (l, i) =>
+        l.stage &&
+        l.end &&
+        l.end - g.t <= 200 &&
+        l.end - before.t > 200 &&
+        l.uid === before.lines[i].uid,
+    )
+  )
+    return chime(392, 392)
+  if (
+    !g.lesson &&
+    s.phase === 'work' &&
+    sec(s.left) <= 3 &&
+    sec(s.left) < sec(state.left)
+  )
+    return beep(493)
+  if (!p) return
+  if (g.lesson && g.lesson.role !== before.lesson.role) return chime(659, 880)
+  const prior = before.ps[s.b]
+  if (p.h.length > prior.h.length) return beep(880)
+  if (p.h.length < prior.h.length) return beep(587)
 }
 function sound() {
   audio ??= new AudioContext()
@@ -100,10 +149,222 @@ function sound() {
   })
   beep()
 }
+// One duck, four jobs. The simulation reports the next task only after the
+// previous one has actually finished, including all walking and machine time.
+const handoff = [0, 2, 1, 3]
+const training = [
+  ['판재 줍기', '왼쪽 판재를 누르면 흰 고양이가 직접 걸어가요.'],
+  ['기어 줍기', '운반 담당은 재료 두 개를 한 번에 들어요. 기어도 챙기세요.'],
+  ['A 투입구에 넣기', '초록색 A 투입구에 판재와 기어를 함께 넣으세요.'],
+  ['충전팩 만들기', '이제 정비 토끼 차례예요. 중앙 충전기에서 팩을 만드세요.'],
+  ['A 전원 연결하기', '충전팩을 A 프레스 오른쪽 전원에 꽂으세요.'],
+  ['A 프레스 가동하기', '가공 담당으로 바뀌었어요. 오리는 금형 1번이에요.'],
+  [
+    '정밀 누르기',
+    '바늘이 초록색에 오면 한 번 더 눌러요. 실전에서는 보너스 15점!',
+  ],
+  [
+    '일반 상자 가져오기',
+    '정밀 성공! 출고 강아지로 오른쪽 일반 상자를 가져오세요.',
+  ],
+  ['A 포장대에 놓기', '제품이 오기 전에 상자를 미리 올려도 돼요.'],
+  ['오리 포장하기', '상자와 오리가 모두 준비됐어요. A 포장대를 다시 누르세요.'],
+  ['트럭에 싣기', '완제품을 오른쪽 트럭에 실어야 점수를 받아요.'],
+  ['출고 완료!', '네 작업자가 힘을 모아 첫 장난감을 보냈어요.'],
+]
+// Keep an invited student's draft in memory while the lesson is running.
+let afterLesson = null,
+  joinDraft = null
+function startLesson() {
+  if (state) return
+  if (modal.open && $('code') && $('nick')) {
+    joinDraft = { code: $('code').value, nick: $('nick').value }
+  } else if (!joinDraft && /^#join=\d{4}$/.test(location.hash)) {
+    joinDraft = { code: location.hash.slice(6), nick: '' }
+  }
+  hoverId = ''
+  send('practice', { role: 0, lesson: true })
+}
+function exitLesson(next = null) {
+  afterLesson = next
+  send('leave')
+}
+function lessonMenu() {
+  show(
+    '튜토리얼',
+    '<p>시간 제한 없이 네 역할을 바꿔 맡으며 오리 한 개를 완성하세요. 노란 표시가 있는 설비나 아래 작업 버튼을 누르면 됩니다.</p>' +
+      btn('계속하기', 'modal.close()', 'gold wide') +
+      btn('처음부터 다시', "modal.close();send('restartLesson')", 'wide') +
+      btn('메인으로', 'exitLesson()', 'wide'),
+  )
+}
+function lessonInvite() {
+  if (state) return ''
+  return btn(
+    '<img alt="" src="assets/duck.svg">처음이라면? 튜토리얼로 오리 한 개 만들기',
+    'startLesson()',
+    'try-lesson',
+  )
+}
+function lessonTask(g, p) {
+  const { step, id } = g.lesson
+  const label = training[step][0]
+  let help = training[step][1]
+  let wait = ''
+  if (p.auto) wait = '이동 중'
+  else if (p.job) wait = id === 'GEN' ? '충전 중' : '포장 중'
+  else if (step === 6 && g.lines[0].progress < 28) wait = '초록 구간을 기다려요'
+  else if (step === 9 && g.lines[0].stage < 4) {
+    wait = '오리가 오는 중'
+    help = '오리가 벨트를 타고 도착하면 포장할 수 있어요.'
+  }
+  return { id, step, label, help, wait }
+}
+function doLesson(id) {
+  if (!active() || !state.g?.lesson) return
+  const g = state.g,
+    p = g.ps[state.b],
+    goal = lessonTask(g, p)
+  if (!goal.id) return
+  if (goal.wait) {
+    if (goal.step === 6) toast('조금만 더! 바늘이 초록 구간에 오면 눌러요.')
+    return
+  }
+  if (id && id !== goal.id) {
+    toast('노란 표시를 찾아보세요 · ' + goal.label)
+    return
+  }
+  $('toast').hidden = true
+  command(goal.step === 6 ? 'use' : 'go', goal.id)
+}
+function lessonPlay(s) {
+  const g = s.g,
+    p = g.ps[s.b],
+    goal = lessonTask(g, p),
+    step = goal.step
+  const current = handoff.indexOf(s.b)
+  const progress = Math.min(step + 1, 11)
+  patch(
+    'bar',
+    '<b class="mode">첫 출고 튜토리얼</b><span class="pill">' +
+      progress +
+      ' / 11</span><span class="sp"></span>' +
+      btn('다시 시작', "send('restartLesson')", 'restart') +
+      btn('나가기', 'exitLesson()'),
+  )
+  patch(
+    'orders',
+    handoff
+      .map((r, i) => {
+        const done = i < current || step === 11
+        return (
+          '<div class="station ' +
+          (done ? 'done' : i === current ? 'current' : '') +
+          '">' +
+          portrait(r) +
+          '<span>' +
+          (done ? '✓ ' : i + 1 + ' ') +
+          roles[r] +
+          '</span></div>'
+        )
+      })
+      .join(''),
+  )
+  $('overlay').hidden = true
+  const starts = [0, 3, 5, 7, 11]
+  const items = training
+    .slice(starts[current], starts[current + 1])
+    .map(([title], i) => {
+      const n = starts[current] + i
+      return (
+        '<li class="' +
+        (n === step ? 'now' : n < step ? 'done' : '') +
+        '">' +
+        (n < step ? '✓ ' : n === step ? '▶ ' : '○ ') +
+        title +
+        '</li>'
+      )
+    })
+  patch(
+    'side',
+    '<div class="coach">' +
+      portrait(s.b) +
+      '<b>' +
+      roles[s.b] +
+      ' 담당</b></div><ul>' +
+      items.join('') +
+      '</ul>',
+  )
+  patch(
+    'watch',
+    '<canvas id="detail" width="320" height="236"></canvas><div class="divider"></div><b>이번 주문</b><div class="target-toy"><img src="assets/duck.svg" alt="">A1 · 오리</div><p>판재 + 기어<br>금형 1번 · 일반 상자</p>',
+  )
+  const press = step === 6 ? precisionMeter(g.lines[0], p) : ''
+  const pct = p.job ? Math.round(100 * (1 - p.job.left / p.job.total)) : 0
+  patch(
+    'bottom',
+    '<div class="lesson-card">' +
+      portrait(s.b) +
+      '<div class="instruction" aria-live="polite"><b>' +
+      goal.label +
+      '</b><span>' +
+      goal.help +
+      '</span></div>' +
+      press +
+      '<button type="button" class="lesson-action gold" onclick="doLesson()" ' +
+      (goal.wait || !goal.id ? 'disabled' : '') +
+      '>' +
+      (goal.wait || (goal.id ? '▶ ' : '') + goal.label) +
+      (p.job ? ' ' + pct + '%' : '') +
+      '</button></div>' +
+      '<div class="lesson-hint">노란 설비나 작업 버튼을 누르세요. <span>Space 키로도 진행할 수 있어요.</span></div>',
+  )
+}
+function lessonResult(s) {
+  return (
+    '<section class="graduation"><div class="prize"><img src="assets/duck.svg" alt="오리"></div>' +
+    finishBanner('첫 출고 성공!') +
+    '<p>운반, 정비, 가공, 출고를 모두 해냈어요.<br>실전에서는 친구와 역할을 나눠 주문 시간 안에 출고하세요.</p>' +
+    '<div class="reward">오리 ' +
+    s.history[0].ships +
+    '개 출고　★ 정밀 성공 ' +
+    s.history[0].hits +
+    '회</div>' +
+    '<div class="row">' +
+    btn('개인 연습', 'exitLesson(practice)', 'mint') +
+    btn('수업 방 입장', 'exitLesson(join)', 'gold') +
+    '</div>' +
+    btn('한 번 더', "send('restartLesson')") +
+    ' ' +
+    btn('메인으로', 'exitLesson()') +
+    '</section>'
+  )
+}
+function precisionWidth(p) {
+  return (p.role === 1 ? 15 : 10) + (state.up.includes(2) ? 5 : 0)
+}
+function precisionMeter(l, p) {
+  const width = precisionWidth(p)
+  const pos = l.progress * 1.25
+  const hot = Math.abs(pos - 50) <= width
+  return (
+    '<div class="meter' +
+    (hot ? ' sweet' : '') +
+    '" aria-label="정밀 타이밍"><i style="margin-left:' +
+    (50 - width) +
+    '%;width:' +
+    width * 2 +
+    '%"></i><u style="left:' +
+    pos +
+    '%"></u></div>'
+  )
+}
+
 function guide() {
   show(
     '야간조 작업 수첩',
-    '<p>각자 맡은 일을 하되 동료의 설비도 쓸 수 있어요. 출고한 제품만 점수를 받습니다.</p>' +
+    lessonInvite() +
+      '<p>각자 맡은 일을 하되 동료의 설비도 쓸 수 있어요. 출고한 제품만 점수를 받습니다.</p>' +
       roles
         .map(
           (r, i) =>
@@ -116,7 +377,7 @@ function guide() {
             '</p>',
         )
         .join('') +
-      '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
+      '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
 }
@@ -144,7 +405,8 @@ function recipes() {
 function practice() {
   show(
     '개인 연습',
-    '<p>120초 동안 세 도우미와 함께할 역할을 고르세요.</p><div class="roles">' +
+    lessonInvite() +
+      '<p>120초 동안 세 도우미와 함께할 역할을 고르세요.</p><div class="roles">' +
       roles
         .map((v, i) =>
           btn(
@@ -195,9 +457,15 @@ function join() {
     '출근하기',
     '<form onsubmit="event.preventDefault();enter()"><label>방 번호<input id="code" maxlength="4" inputmode="numeric" placeholder="네 자리 코드" required></label><label>별명 <small>실명 대신 별명을 사용하세요</small><input id="nick" maxlength="8" placeholder="한글·영문·숫자 2~8자" required></label><button class="gold wide">빈자리 찾기 →</button></form>' +
       btn('직접 자리 고르기', 'lookup()', 'wide') +
-      '<div id="pick"></div>',
+      '<div id="pick"></div>' +
+      lessonInvite(),
   )
-  $('code').focus()
+  if (joinDraft) {
+    $('code').value = joinDraft.code
+    $('nick').value = joinDraft.nick
+  }
+  if ($('code').value.length === 4) $('nick').focus()
+  else $('code').focus()
 }
 function lookup() {
   send('lookup', { code: $('code').value })
@@ -217,6 +485,8 @@ function clearRoom(keep = false) {
     sessionStorage.removeItem('shift')
   }
   state = null
+  hoverId = ''
+  $('toast').hidden = true
   previous = null
   auto = false
   oldPhase = ''
@@ -239,6 +509,9 @@ function connect() {
       join()
       $('code').value = inviteCode
       $('nick').focus()
+    } else if (location.hash === '#tutorial') {
+      history.replaceState(null, '', location.pathname + location.search)
+      startLesson()
     }
   }
   ws.onclose = () => {
@@ -276,7 +549,14 @@ function connect() {
       return
     }
     if (m.closed || m.replaced) {
+      const lesson = state?.lesson
       clearRoom(!!m.replaced)
+      if (lesson) {
+        const next = afterLesson
+        afterLesson = null
+        next?.()
+        return
+      }
       return toast(
         m.replaced ? '다른 창에서 이어 하는 중' : '방에서 나왔습니다',
       )
@@ -292,15 +572,9 @@ function connect() {
       return
     }
     if (m.phase) {
+      if (m.mode !== 'practice') joinDraft = null
       previous = state?.a === m.a && state?.phase === m.phase ? state.g : null
-      if (previous && m.g) {
-        if (m.g.ships !== previous.ships) beep(935)
-        else if (
-          Object.keys(m.g.events).length > Object.keys(previous.events).length
-        )
-          beep(196)
-        else if (m.g.hits > previous.hits) beep(780)
-      }
+      if (previous && m.g) feedback(previous, m)
       state = m
       since = performance.now()
       render()
@@ -318,6 +592,7 @@ function leave() {
     send('leave')
 }
 function settings() {
+  if (state?.lesson) return lessonMenu()
   show(
     '작업 설정',
     '<p>개인 메뉴를 열어도 경기 시간은 흐릅니다.</p>' +
@@ -736,6 +1011,7 @@ function csv(detail) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 function warnings(g) {
+  if (g.lesson) return {}
   let events = g.practice
     ? [{ event: 'jamA', atSecond: 60 }]
     : rules.shifts[g.shift - 1].events
@@ -743,6 +1019,26 @@ function warnings(g) {
     events
       .filter((e) => e.atSecond * 20 > g.t && e.atSecond * 20 <= g.t + 100)
       .map((e) => [e.event, e.atSecond * 20]),
+  )
+}
+function askHelp(n) {
+  if (!active() || state.lesson) return
+  const g = state.g,
+    p = g.ps[state.b]
+  if (p.ping)
+    return toast('다시 요청하려면 ' + sec(p.ping) + '초만 기다려 주세요')
+  if (n === undefined && !p.target) n = g.lines.findIndex((l) => l.stage)
+  if (!p.target && !g.lines[n]?.stage)
+    return toast('주문이 들어오면 도움을 요청할 수 있어요')
+  send('ping', { n })
+}
+function requestName(q) {
+  const line = q.id.match(/_([AB])$/)?.[1]
+  return (
+    (roles[q.by] || '동료') +
+    ' 요청 · ' +
+    (line ? line + ' ' : '') +
+    machineNames[q.id]
   )
 }
 function order(g, l, i) {
@@ -773,6 +1069,28 @@ function order(g, l, i) {
     '완제품 수령',
     '트럭에 싣기',
   ][l.stage]
+  if (g.events.power && l.stage <= 3) status = '정전 · 차단기 복구 필요'
+  else if (g.lock && l.stage === 1) status = '과열 · 냉각 필요'
+  else if (l.stage === 1 && !l.need.length && l.power && l.m === r.mold)
+    status = '▶ 프레스 가동 가능'
+  else if (l.stage === 4 && !l.box) status = goods[r.box] + ' 상자를 놓으세요'
+  else if (l.stage === 4 && g.ps.some((p) => p.job?.id === 'PACK_' + l.id))
+    status = '포장 중'
+  const remaining = l.end ? sec(l.end - g.t) : null
+  const urgency =
+    remaining === null
+      ? ''
+      : remaining <= 8
+        ? 'urgent'
+        : remaining <= 15
+          ? 'soon'
+          : ''
+  const deadline = l.end
+    ? '<span class="deadline" aria-hidden="true"><i style="width:' +
+      Math.max(0, Math.ceil((100 * (l.end - g.t)) / l.limit)) +
+      '%"></i></span>'
+    : ''
+  const request = g.pings.find((q) => q.id.endsWith('_' + l.id))
   return btn(
     '<canvas class="order-icon" id="icon' +
       i +
@@ -781,7 +1099,12 @@ function order(g, l, i) {
       '　' +
       r.label +
       '</b>　' +
-      (l.end ? sec(l.end - g.t) + '초' : '연습') +
+      (l.end
+        ? '<span class="clock">' +
+          (urgency === 'urgent' ? '! ' : '') +
+          remaining +
+          '초</span>'
+        : '연습') +
       '　' +
       goods[r.box] +
       ' 상자 ' +
@@ -789,21 +1112,44 @@ function order(g, l, i) {
       '<small class="optional">　다음 ' +
       toys[l.nextToy] +
       '</small><br>' +
-      status,
-    "send('ping',{n:" + i + '})',
+      (request
+        ? '<span class="request">' +
+          (roles[request.by] || '동료') +
+          ' 요청</span>'
+        : state.teacher
+          ? ''
+          : '<span class="ask">도움 요청</span>') +
+      status +
+      deadline,
+    state.teacher ? '' : 'askHelp(' + i + ')',
+    urgency,
+    state.teacher,
   )
 }
 // Compute a concrete next action from the live order, hand and incident state.
 function task(g, p) {
+  if (g.lesson) return lessonTask(g, p)
   const h = p.h[0],
     lines = g.lines.filter((l) => l.stage).sort((a, b) => a.end - b.end)
   const open = lines.filter((l) => l.stage === 1)
   const needsBox = (l) => rules.recipes.find((v) => v.id === l.toy).box
   const tip = (id, msg) => ({ id, msg })
-  if (p.job) return tip(p.job.id, machineNames[p.job.id] + ' 중 · Space 취소')
+  if (p.job)
+    return tip(
+      p.job.id,
+      machineNames[p.job.id] +
+        ' 작업 중 · ' +
+        Math.ceil(100 * (1 - p.job.left / p.job.total)) +
+        '%',
+    )
   if (p.auto) return tip(p.auto, machineNames[p.auto] + ' 이동 중')
   if (h === 'A' || h === 'B')
-    return tip('TRUCK', '오른쪽 트럭에 ' + h + ' 제품을 실으세요')
+    return tip(
+      'TRUCK',
+      p.recall <= 60
+        ? '회수까지 ' + sec(p.recall) + '초 · 트럭으로 이동하세요'
+        : '오른쪽 트럭에 ' + h + ' 제품을 실으세요',
+    )
   if (h === 'PACK') {
     let l = open.find((l) => !l.power)
     return l
@@ -836,8 +1182,13 @@ function task(g, p) {
     (l) => l.stage === 2 && l.op === state.b && l.hit === null,
   )
   if (press && !g.events.power)
-    return tip('PRESS_' + press.id, '초록 구간에서 정밀 버튼 또는 Space')
-  if (g.events.power && (p.role === 2 || g.practice))
+    return tip(
+      'PRESS_' + press.id,
+      Math.abs(press.progress * 1.25 - 50) <= precisionWidth(p)
+        ? '지금! 정밀 버튼 또는 Space'
+        : '초록 구간에서 정밀 버튼 또는 Space',
+    )
+  if (g.events.power && (p.role === 2 || p.role === 1 || g.practice))
     return tip('FUSE', '위쪽 차단기를 복구하세요')
   if (
     !g.events.power &&
@@ -853,24 +1204,23 @@ function task(g, p) {
     for (let k of ['oilW', 'oilE'])
       if (g.events[k]) return tip(k, '기름을 청소하세요')
   }
-  if (p.role === 1) {
-    let l = open.find(
-      (l) => l.m !== rules.recipes.find((r) => r.id === l.toy).mold,
+  const moldFor = (l) => rules.recipes.find((r) => r.id === l.toy).mold
+  const changeMold = (l) =>
+    tip(
+      'PRESS_' + l.id,
+      l.id + ' 프레스 옆에서 금형 ' + moldFor(l) + '번을 누르세요',
     )
-    if (l) {
-      let n = rules.recipes.find((r) => r.id === l.toy).mold
+  if (p.role === 1) {
+    const ready = open.find(
+      (l) => !l.need.length && l.power && l.m === moldFor(l),
+    )
+    if (ready && !g.lock)
       return tip(
-        'PRESS_' + l.id,
-        l.id + ' 프레스 옆에서 숫자 ' + n + '번을 누르세요',
+        'PRESS_' + ready.id,
+        ready.id + ' 프레스 준비 완료 · 눌러서 가동',
       )
-    }
-    l = open.find((l) => !l.need.length && l.power)
-    if (l) return tip('PRESS_' + l.id, l.id + ' 프레스 준비 완료 · 눌러서 가동')
-    if (open[0])
-      return tip(
-        'PRESS_' + open[0].id,
-        '원료와 팩이 준비되면 프레스를 누르세요',
-      )
+    const change = open.find((l) => l.m !== moldFor(l))
+    if (change) return changeMold(change)
   }
   if (p.role === 2 && open.some((l) => !l.power))
     return tip('GEN', '충전기에서 팩을 만드세요')
@@ -888,8 +1238,42 @@ function task(g, p) {
         l.id + ' 주문 · ' + goods[needsBox(l)] + ' 상자를 가져오세요',
       )
   }
-  if (g.pings[0])
-    return tip(g.pings[0].id, '도움 요청 · ' + machineNames[g.pings[0].id])
+  // Resolve a teammate's request to a task this empty-handed worker can do.
+  for (const q of g.pings) {
+    if (q.by === p.role || g.ps.some((v) => v.job?.id === q.id)) continue
+    const l = lines.find((l) => q.id.endsWith('_' + l.id))
+    let id = q.id
+    if (id.startsWith('IN_')) id = l?.stage === 1 && l.need[0]
+    else if (id.startsWith('POWER_'))
+      id = l?.stage === 1 && !l.power && !g.events.power && 'GEN'
+    else if (id.startsWith('PACK_')) {
+      if (!l || l.stage === 6) continue
+      id = !l.box ? 'BOX_' + needsBox(l) : l.stage >= 4 && id
+    } else if (id.startsWith('PRESS_')) {
+      if (l?.stage !== 1 || g.lock || g.events.power) continue
+      if (l.m !== moldFor(l)) return changeMold(l)
+      if (l.need.length || !l.power) continue
+    } else if (
+      id === 'TRUCK' ||
+      (id === 'FUSE' && !g.events.power) ||
+      (id === 'COOL' && (g.cool || g.events.power || !g.heat)) ||
+      (id.startsWith('FIX') && !g.events['jam' + id.at(-1)])
+    )
+      continue
+    if (id) return tip(id, roles[q.by] + ' 요청 · ' + machineNames[id])
+  }
+  if (p.role === 1 && open.length) {
+    const l = open[0]
+    return tip(
+      null,
+      g.lock
+        ? '과열 해제 대기 중'
+        : l.id +
+            ' · ' +
+            (l.need.length ? '원료 투입' : '전원 연결') +
+            ' 후 가동하세요',
+    )
+  }
   return tip(
     null,
     p.target
@@ -898,7 +1282,7 @@ function task(g, p) {
   )
 }
 function advice(g, p) {
-  return p.msg || task(g, p).msg
+  return (p.auto || p.job || p.recall <= 60 ? null : p.msg) || task(g, p).msg
 }
 function patch(id, html) {
   let root = $(id)
@@ -941,7 +1325,7 @@ function quickUse() {
     dest = task(g, p).id
   if (!dest || p.job || p.auto) return
   const l = g.lines.find((l) => 'PRESS_' + l.id === dest)
-  if (l?.stage === 2) return action()
+  if (l?.stage === 2) return command('use', dest)
   if (l && p.target === dest) {
     const mold = rules.recipes.find((r) => r.id === l.toy).mold
     if (mold !== l.m) return action(mold)
@@ -949,6 +1333,8 @@ function quickUse() {
   command('go', dest)
 }
 function play(s) {
+  $('play').classList.toggle('training', !!s.lesson)
+  if (s.lesson) return lessonPlay(s)
   $('play').classList.toggle('observing', s.teacher)
 
   let g = s.g,
@@ -1091,6 +1477,9 @@ function play(s) {
     patch(
       'watch',
       '<canvas id="detail" width="320" height="236"></canvas><div class="divider"></div><b>작업 기록</b><p>' +
+        g.pings
+          .map((q) => '<span class="request">' + requestName(q) + '</span><br>')
+          .join('') +
         (g.log.length
           ? g.log
               .slice(0, 2)
@@ -1103,7 +1492,10 @@ function play(s) {
         s.up.map((n) => '<small>' + upgrades[n] + '</small>').join('<br>'),
     )
     let l = g.lines.find((l) => l.stage === 2 && l.op === s.b && l.hit === null)
-    let w = (p.role === 1 ? 15 : 10) + (s.up.includes(2) ? 5 : 0)
+    const near = g.lines.find(
+      (v) => v.stage === 1 && 'PRESS_' + v.id === p.target,
+    )
+    const mold = near && rules.recipes.find((r) => r.id === near.toy).mold
     patch(
       'bottom',
       portrait(p.role) +
@@ -1114,19 +1506,23 @@ function play(s) {
         '</b><span class="pill">' +
         (p.h.map((k) => goods[k]).join(' ') || '빈손') +
         '</span>' +
-        (l
-          ? '<div style="width:200px" class="meter"><i style="margin-left:' +
-            (50 - w) +
-            '%;width:' +
-            w * 2 +
-            '%"></i><u style="left:' +
-            l.progress * 1.25 +
-            '%"></u></div>'
-          : '') +
-        '<button class="tip" onclick="quickUse()">' +
+        (l ? precisionMeter(l, p) : '') +
+        '<button class="tip' +
+        (p.recall <= 60 ? ' recall' : '') +
+        '" onclick="quickUse()" ' +
+        (!task(g, p).id || p.job || p.auto ? 'disabled' : '') +
+        '>' +
         advice(g, p) +
         '</button><span class="sp"></span><span class="mold-title">금형</span>' +
-        [1, 2, 3, 4].map((n) => btn(n, 'action(' + n + ')')).join('') +
+        [1, 2, 3, 4]
+          .map((n) =>
+            btn(
+              n,
+              'action(' + n + ')',
+              n === mold && near.m !== mold ? 'needed' : '',
+            ),
+          )
+          .join('') +
         btn(p.job ? '취소' : l ? '정밀' : '사용', 'action()', 'gold') +
         '<button class="return" onpointerdown="returnStart(event)" onlostpointercapture="returnStop()">반납</button>',
     )
@@ -1170,6 +1566,14 @@ function render() {
   $('play').hidden = !playing
   $('room').hidden = playing
   if (playing) return play(s)
+  if (s.lesson) {
+    if (lastUI !== 'lesson-result') {
+      lastUI = 'lesson-result'
+      $('room').innerHTML = lessonResult(s)
+      $('room').querySelector('.gold').focus()
+    }
+    return
+  }
   let ui =
     '<header><span class="brand"><img src="assets/duck.svg" alt="">별빛 완구 공장</span> ' +
     (s.teacher ? '교사' : s.a + 1 + '모둠') +
@@ -1201,7 +1605,7 @@ const active = () =>
   !modal.open
 function command(op, id, mold) {
   let l = state.g.lines.find((l) => id.endsWith('_' + l.id))
-  send(op, { id, mold, uid: l?.uid, seq: ++seq })
+  send(op, { id, mold, uid: l?.uid, seq: ++seq, step: state.g.lesson?.step })
 }
 function action(mold) {
   if (!active()) return
@@ -1228,6 +1632,7 @@ $('factory').onclick = (e) => {
   if (!active()) return
   let id = hitMachine(e)
   if (!id) return
+  if (state.lesson) return doLesson(id)
   let l = state.g.lines.find((l) => id === 'PRESS_' + l.id)
   if (l?.stage === 2) return command('use', id)
   command('go', id)
@@ -1258,7 +1663,7 @@ function move(blur = false) {
 }
 function release() {
   keys = {}
-  if (active()) {
+  if (active() && !state.lesson) {
     move(true)
     send('return', { down: false })
   }
@@ -1273,12 +1678,19 @@ window.onkeydown = (e) => {
   if (e.code === 'Escape') return settings()
   if (!active()) return
   let k = e.code
+  if (state.lesson) {
+    if (k === 'Space') {
+      e.preventDefault()
+      if (!e.repeat) doLesson()
+    }
+    return
+  }
   e.preventDefault()
   if (e.repeat) return
   keys[k] = 1
   if (dirs.includes(k)) move()
   if (k === 'Space') action()
-  if (k === 'KeyQ') send('ping')
+  if (k === 'KeyQ') askHelp()
   if (k === 'KeyR') send('return', { down: true })
   if (k.startsWith('Shift')) send('dash')
   if (/^Digit[1-4]$/.test(k)) action(+k.at(-1))

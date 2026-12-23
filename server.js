@@ -75,7 +75,10 @@ function closeRoom(r) {
 function locate(r, key) {
   for (let [a, t] of r.teams.entries())
     for (let [b, s] of t.seats.entries())
-      if (s.key === key && key) return { a, b, t, s, p: t.g?.ps[b] }
+      if (s.key === key && key) {
+        const control = t.g?.lesson?.role ?? b
+        return { a, b: control, t, s, p: t.g?.ps[control] }
+      }
 }
 function detach(ws) {
   let r = ws.r
@@ -146,8 +149,9 @@ function shift(r) {
         t.up,
         r.rotate ? r.shift - 1 : 0,
         r.mode === 'practice',
+        r.lesson,
       )
-      t.g.ps.forEach((p, i) => (p.bot = !live(t.seats[i])))
+      t.g.ps.forEach((p, i) => (p.bot = !r.lesson && !live(t.seats[i])))
       t.votes = Array(4).fill(0)
     }
   if (r.mode === 'practice') phase(r, 'work', 2400)
@@ -216,6 +220,11 @@ function advance(r) {
           if (!p.bot && now() - p.moveAt > 350) p.dx = p.dy = 0
         E.step(t.g, present(t))
       }
+  if (r.lesson) {
+    const g = r.teams[0].g
+    if (g.ships && g.t - g.log[0][0] >= 30) settle(r, true)
+    return
+  }
   if (--r.left) return
   if (r.phase === 'count') phase(r, 'work', 3600)
   else if (r.phase === 'work') settle(r, false)
@@ -272,6 +281,7 @@ function snapshot(r, ws, list) {
     left: r.left,
     shift: r.shift,
     mode: r.mode,
+    lesson: r.lesson || undefined,
     round: r.round,
     paused: r.paused,
     resume: r.resume,
@@ -324,6 +334,11 @@ function snapshot(r, ws, list) {
               target: E.target(g, p),
               cd: p.cd,
               ret: p.ret,
+              ping: p.ping || undefined,
+              recall:
+                ['A', 'B'].includes(p.h[0]) && !g.lesson
+                  ? Math.max(0, 160 - p.idle)
+                  : undefined,
               msg: p.until > g.t ? p.msg : undefined,
             }
           : {}),
@@ -355,6 +370,7 @@ function enter(ws, m) {
     r = {
       code,
       mode: practice ? 'practice' : m.quick ? 'quick' : 'full',
+      lesson: practice && m.lesson === true,
       rotate: !practice && !!m.rotate,
       host: token(),
       teams: Array.from({ length: n }, team),
@@ -363,7 +379,10 @@ function enter(ws, m) {
     rooms.set(code, r)
     phase(r, 'lobby', 0)
     if (practice) {
-      let s = r.teams[0].seats[[0, 1, 2, 3].includes(m.role) ? m.role : 0]
+      let s =
+        r.teams[0].seats[
+          !r.lesson && [0, 1, 2, 3].includes(m.role) ? m.role : 0
+        ]
       s.name = '나'
       s.key = token()
       attach(ws, r, s.key)
@@ -502,6 +521,22 @@ function handle(ws, m) {
   if (host || !loc) return
   let { s, t, p, b } = loc,
     g = t.g
+  if (r.lesson) {
+    if (op === 'restartLesson') return start(r)
+    if (r.phase !== 'work' || r.paused || !g.lesson.id || p.job || p.auto)
+      return
+    if (
+      !['go', 'use'].includes(op) ||
+      m.id !== g.lesson.id ||
+      m.mold ||
+      m.step !== g.lesson.step ||
+      p.queue.length
+    )
+      return
+    const l = g.lines[0]
+    if (g.lesson.step === 6 && l.progress < 28) return
+    if (g.lesson.step === 9 && l.stage < 4) return
+  }
   if (r.phase === 'lobby' && op === 'ready') s.ready = !s.ready
   if (r.paused || r.resume) return
   if (
@@ -533,7 +568,8 @@ function handle(ws, m) {
   if (op === 'ping' && !p.ping) {
     let id = E.hint(g, g.lines[m.n]) || E.target(g, p)
     if (id) {
-      g.pings.push({ id, end: g.t + 60 })
+      g.pings = g.pings.filter((q) => q.id !== id && q.by !== p.role)
+      g.pings.push({ id, by: p.role, end: g.t + 60 })
       p.ping = 40
     }
   }
@@ -554,7 +590,7 @@ function handle(ws, m) {
       E.go(g, p, m.id, m.uid)
     } else if (p.queue.length < 4) {
       p.auto = null
-      p.lag = ws.lag
+      p.lag = r.lesson ? 0 : ws.lag
       p.queue.push({
         id: m.id,
         uid: m.uid,

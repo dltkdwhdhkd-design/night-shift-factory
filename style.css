@@ -1995,3 +1995,545 @@ th {
     max-width: 34vw;
   }
 }
+
+/* First shipment */
+#home footer button.learn {
+  color: #ffe271;
+  border-radius: 20px;
+  border: 2px solid #eaa43a;
+  background: #172d5e;
+  gap: 0.3em;
+  padding: 0.28em 0.72em;
+  box-shadow: 0 3px #111739;
+}
+#home footer .learn + button:before {
+  display: none;
+}
+#home footer .learn img,
+.try-lesson img {
+  width: 1.56em;
+  height: 1.56em;
+  vertical-align: middle;
+}
+#home footer {
+  white-space: nowrap;
+}
+#home footer button {
+  padding-inline: 0.6em;
+}
+.try-lesson {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  color: #ffe46e;
+  margin: 12px auto;
+  border-color: #e2a741;
+  background: #102443;
+}
+#play.training {
+  --rail: clamp(47px, 7dvh, 70px);
+  --header: clamp(40px, 6.6dvh, 66px);
+  --foot: clamp(97px, 14dvh, 130px);
+  --tall: calc(100dvh - var(--foot) - var(--header) - var(--rail) - 22px);
+  overflow: auto;
+  padding: 0 12px;
+  gap: 0;
+}
+#play.training #bar {
+  height: var(--header);
+  flex: none;
+  flex-wrap: nowrap;
+}
+.training #bar .sp {
+  display: block;
+}
+#play.training #orders {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: min(100%, 940px);
+  margin: 0 auto 8px;
+  gap: clamp(6px, 1.6vw, 24px);
+  height: var(--rail);
+  flex: none;
+}
+.station {
+  color: #bfceeb;
+  display: flex;
+  gap: 0.55em;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: 14px;
+  font-size: clamp(15px, 1.5vw, 22px);
+  background: #11254c;
+  border: 2px solid #324876;
+}
+.station + .station:before {
+  content: '›';
+  color: #7da4cb;
+  position: absolute;
+  right: calc(100% + 0.8vw);
+  transform: translateX(50%);
+  font-size: 1.3em;
+}
+.station .avatar {
+  height: min(2.45em, 90%);
+  width: 2.35em;
+}
+.station.current {
+  background: linear-gradient(#ffe064, #ffb138);
+  border-color: #fff383;
+  color: #1b233f;
+  box-shadow: 0 3px #ba611b;
+}
+.station.done {
+  border-color: #23bd9e;
+  background: #135266;
+  color: #9cffdf;
+}
+.station:not(.current):not(.done) .avatar {
+  opacity: 0.66;
+}
+#play.training #stage {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  min-height: 155px;
+  align-items: center;
+  justify-content: center;
+}
+#play.training #factory {
+  width: min(calc(var(--tall) * 1.71428), calc(100vw - 405px));
+  aspect-ratio: 24/14;
+  height: auto;
+  max-height: none;
+}
+#play.training #side,
+#play.training #watch {
+  width: clamp(170px, 14vw, 222px);
+  display: block;
+  text-align: center;
+  padding: 10px;
+}
+#side .coach {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #ffef93;
+  font-size: 20px;
+}
+.coach .avatar {
+  width: 4.2em;
+  height: 4.2em;
+}
+.coach + ul {
+  margin: 10px 0 0;
+  list-style: none;
+  padding: 0;
+  text-align: left;
+}
+.coach + ul li {
+  color: #a7bfe0;
+  background: #14274a;
+  border-radius: 8px;
+  padding: 7px 6px;
+  margin-top: 5px;
+}
+.coach + ul .done {
+  color: #70efd7;
+}
+.coach + ul .now {
+  color: #ffda54;
+  background: #423544;
+}
+.target-toy {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 18px;
+  margin: 0.2em 0;
+}
+.target-toy img {
+  width: 2em;
+  height: 2em;
+}
+#play.training #bottom {
+  padding-block: 8px;
+  min-height: var(--foot);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+}
+#play.training #bottom:after {
+  display: none;
+}
+.lesson-card {
+  width: min(100%, 960px);
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 16px;
+  border: 2px solid #547dc3;
+  box-shadow:
+    inset 0 2px #acdfff33,
+    0 4px #081333;
+  background: linear-gradient(115deg, #244781, #162c57);
+}
+#play.training #bottom .lesson-card .avatar {
+  display: block;
+  height: 56px;
+  width: 56px;
+  margin: 0;
+}
+.instruction {
+  flex: 1;
+}
+.instruction b {
+  color: #ffe373;
+  font-size: clamp(18px, 1.5vw, 24px);
+  line-height: 1.25;
+  display: block;
+}
+.instruction span {
+  color: #e6f3ff;
+  display: block;
+  font-size: clamp(14px, 1.2vw, 19px);
+  line-height: 1.35;
+}
+#play.training #bottom .lesson-action {
+  min-width: clamp(185px, 16vw, 230px);
+  min-height: 48px;
+  font-size: clamp(18px, 1.4vw, 23px);
+  touch-action: manipulation;
+}
+.lesson-action:disabled {
+  background: #184663;
+  color: #90ffec;
+  opacity: 1;
+  box-shadow: inset 0 2px #68bdaa33;
+}
+.lesson-hint {
+  color: #b8d3f5;
+  font-size: 14px;
+  text-align: center;
+}
+.meter {
+  width: clamp(110px, 14vw, 200px);
+  border: 2px solid #081738;
+  height: 21px;
+  border-radius: 9px;
+  background: #476098;
+}
+.meter u {
+  width: 5px;
+  height: 23px;
+  box-shadow: 0 1px 5px #11174f;
+}
+.meter i {
+  background: #43dd9c;
+}
+.meter.sweet {
+  box-shadow: 0 0 0 2px #5cffbf;
+}
+.meter.sweet i {
+  background: #80ffad;
+}
+.graduation {
+  margin: clamp(8px, 7vh, 90px) auto;
+  width: min(640px, 100%);
+  text-align: center;
+}
+.graduation .finish {
+  justify-content: center;
+  flex-direction: column-reverse;
+  gap: 3px;
+  padding: 12px 10px;
+}
+.graduation .finish h2 {
+  font-size: clamp(28px, 3.6vw, 42px);
+}
+.graduation .finish h2:after {
+  content: '★';
+  color: gold;
+  font-size: 1.3em;
+  transform: rotate(13deg);
+}
+.graduation .prize img {
+  width: 100px;
+  filter: drop-shadow(0 0 22px #ffdb6280);
+}
+.graduation .reward {
+  font: normal 20px var(--display);
+  color: #ffe685;
+}
+.graduation .row {
+  margin: 24px auto;
+  justify-content: center;
+}
+.graduation .row button {
+  min-width: 38%;
+  font-size: 20px;
+}
+@media (max-width: 1050px), (max-height: 580px) {
+  #play.training #side,
+  #play.training #watch {
+    display: none;
+  }
+  #play.training #factory {
+    width: min(calc(var(--tall) * 1.71428), calc(100vw - 24px));
+  }
+  .lesson-card {
+    padding: 5px 9px;
+    gap: 10px;
+  }
+  #play.training #bottom .lesson-action {
+    min-width: 152px;
+    font-size: 16px;
+    min-height: 40px;
+  }
+  #play.training #bottom .lesson-card .avatar {
+    width: 40px;
+    height: 44px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  #play.training {
+    --header: 35px;
+    --rail: 35px;
+    --foot: 70px;
+    --tall: calc(100dvh - 152px);
+  }
+  #play.training #orders {
+    margin-bottom: 4px;
+    max-width: 620px;
+  }
+  .station {
+    border-radius: 9px;
+    font-size: 14px;
+  }
+  .lesson-hint {
+    display: none;
+  }
+  #play.training #bottom {
+    padding-block: 5px;
+  }
+  .instruction b {
+    font-size: 16px;
+  }
+  .instruction span {
+    font-size: 13px;
+  }
+  .lesson-card {
+    max-width: 820px;
+    gap: 6px;
+  }
+  #play.training #bottom .lesson-action {
+    min-width: 132px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 1050px) and (orientation: portrait) {
+  #play.training {
+    padding: 0 9px;
+    gap: 8px;
+    justify-content: center;
+    --rail: 80px;
+    --header: 48px;
+  }
+  #play.training #stage {
+    min-height: auto;
+    flex: none;
+  }
+  #play.training #factory {
+    width: 100%;
+  }
+  #play.training #orders {
+    gap: 7px;
+    margin-bottom: 2px;
+  }
+  .station {
+    font-size: 16px;
+    flex-direction: column;
+    gap: 0;
+  }
+  .station .avatar {
+    height: 43px;
+    width: 46px;
+  }
+  .station + .station:before {
+    display: none;
+  }
+  #play.training #bottom {
+    min-height: auto;
+  }
+  .lesson-card {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    padding: 11px 12px 15px;
+    gap: 12px;
+  }
+  #play.training #bottom .lesson-action {
+    font-size: 19px;
+    grid-column: span 2;
+    min-height: 48px;
+  }
+  #play.training #bottom .meter {
+    grid-column: span 2;
+    max-width: 100%;
+    width: 92%;
+    margin: auto;
+  }
+  #play.training #bottom .lesson-card .avatar {
+    width: 50px;
+    height: 60px;
+  }
+  .instruction b {
+    font-size: 21px;
+  }
+  .instruction span {
+    font-size: 16px;
+  }
+  .lesson-hint {
+    margin-top: 5px;
+  }
+  .lesson-hint span {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  #play.training #bar .restart {
+    display: none;
+  }
+  #play.training {
+    --header: 36px;
+    --rail: 68px;
+    justify-content: flex-start;
+    padding-top: 7px;
+  }
+  #play.training #bar .mode {
+    font-size: 17px;
+  }
+  .station {
+    font-size: 14px;
+  }
+  .station .avatar {
+    height: 37px;
+  }
+  .instruction span {
+    font-size: 15px;
+  }
+}
+@media (max-width: 360px), (max-height: 420px) {
+  #home footer button {
+    font-size: 13px;
+    padding-inline: 0.48em;
+  }
+  #home footer .icon {
+    display: none;
+  }
+}
+
+/* Live production orders */
+#orders button {
+  --line: #51eacf;
+  position: relative;
+  overflow: hidden;
+}
+#orders button + button {
+  --line: #94c6ff;
+}
+#orders button.soon {
+  --line: #ffc053;
+}
+#orders button.urgent {
+  --line: #ff8b76;
+  background: linear-gradient(115deg, #733247, #442949);
+  border-top-color: var(--line);
+}
+#play.observing #orders button:disabled {
+  opacity: 1;
+}
+#orders .clock {
+  color: var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.deadline {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #091936;
+}
+.deadline i {
+  display: block;
+  height: 100%;
+  border-radius: 0 2px 2px 0;
+  background: var(--line);
+}
+#bottom button.needed {
+  background: linear-gradient(#adffd0, #35d1b6);
+  color: #0e2547;
+  border-color: #e6fff0;
+  box-shadow:
+    0 0 0 2px #53d5aa,
+    0 3px 0 #0d6d79;
+}
+.request {
+  font-size: 0.9em;
+  color: #ffe16b;
+}
+#orders .request,
+#orders .ask {
+  float: right;
+  font-size: 0.82em;
+  border-radius: 5px;
+  color: #ffe16b;
+  padding: 0 0.5em;
+  background: #0d1e42;
+  line-height: 1.45;
+}
+#orders .ask {
+  color: #b4cdea;
+}
+#orders button:hover .ask {
+  color: #ffe16b;
+}
+@media (max-width: 365px), (max-width: 730px) and (orientation: landscape) {
+  #orders .request,
+  #orders .ask {
+    display: none;
+  }
+}
+#bottom button.tip:disabled {
+  opacity: 1;
+  cursor: default;
+  color: #dbe8ff;
+  border-color: #5c71a6;
+  background: #1a315b;
+}
+#bottom button.tip:disabled:before {
+  display: none;
+}
+#bottom .tip.recall {
+  background: #892c3c;
+  color: #ffffa9;
+  border-color: #ff7c65;
+}
+.meter u {
+  transform: translateX(-50%);
+}
+@media (max-width: 990px), (max-height: 550px) {
+  .deadline {
+    height: 3px;
+  }
+}

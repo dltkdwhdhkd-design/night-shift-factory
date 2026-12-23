@@ -783,6 +783,46 @@ function machine(id, x, y, g, active) {
   })
 }
 
+// A soft spotlight keeps both the machine and the current worker visible.
+function lessonSpotlight(g, mine, time) {
+  const { id, step } = g.lesson
+  if (!id) return
+  const [x, y] = spots[id],
+    wide = id.startsWith('PRESS')
+  const cx = x + (wide ? 22 : 0),
+    mx = mine.x * 48,
+    my = mine.y * 48
+  const bob = low ? 0 : 4 * Math.sin(time * 5)
+  c.save()
+  const vignette = c.createRadialGradient(cx, y, 56, cx, y, 310)
+  vignette.addColorStop(0, '#10193700')
+  vignette.addColorStop(1, '#06133166')
+  c.beginPath()
+  c.rect(0, 0, 1152, 672)
+  c.arc(mx, my, 61, 0, Math.PI * 2, true)
+  c.fillStyle = vignette
+  c.fill('evenodd')
+  c.restore()
+  const width = wide ? 120 : 79
+  box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 6, ink)
+  box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 4, '#ffe735')
+  if (!mine.auto && !mine.job) {
+    local(cx, y - 74 + bob, 1, () => {
+      shape('M-9 -13H9V0H21L0 20L-21 0H-9Z', gold, 3)
+      box(-6, -10, 12, 4, 2, '#fffacd')
+    })
+  }
+  if (step === 6) {
+    tag(
+      g.lines[0].progress >= 28 ? '지금!' : '잠깐만요',
+      cx,
+      y - 112,
+      g.lines[0].progress >= 28 ? mint : 'white',
+      20,
+    )
+  }
+}
+
 function draw(g, me, frac) {
   c = document.getElementById('factory').getContext('2d')
   c.drawImage(background, 0, 0)
@@ -901,8 +941,26 @@ function draw(g, me, frac) {
           sparkle(368, y - 80 - z, 0.84)
           sparkle(490, y - 72 + z, 0.73)
         }
-        box(370, y - 55, 117, 13, 5, ink)
-        box(373, y - 52, (111 * l.progress) / 80, 7, 3, gold)
+        if (mine && l.op === me && l.hit === null && !g.events.power) {
+          const width = precisionWidth(mine),
+            pos = l.progress * 1.25
+          const hit = Math.abs(pos - 50) <= width
+          box(357, y - 55, 146, 18, 6, ink)
+          box(360, y - 52, 140, 12, 4, '#456794')
+          box(
+            430 - width * 1.4,
+            y - 52,
+            width * 2.8,
+            12,
+            2,
+            hit ? '#96ff83' : mint,
+          )
+          box(357 + pos * 1.4, y - 58, 6, 24, 2, 'white', 1)
+          if (hit && !g.lesson) tag('지금!', 430, y - 79, mint, 20)
+        } else {
+          box(370, y - 55, 117, 13, 5, ink)
+          box(373, y - 52, (111 * l.progress) / 80, 7, 3, l.hit ? mint : gold)
+        }
       }
       if (l.stage === 1) {
         tag(
@@ -927,7 +985,7 @@ function draw(g, me, frac) {
           l.box ? mint : gold,
         )
     }
-  let selected = hoverId || mine?.auto || mine?.target
+  let selected = !g.lesson && (hoverId || mine?.auto || mine?.target)
   if (selected) {
     let [x, y] = spots[selected]
     const width = selected.startsWith('PRESS') ? 99 : 54
@@ -935,7 +993,7 @@ function draw(g, me, frac) {
     box(x - 30, y - 30, width + 6, 60, 10, 'transparent', 2, ink)
   }
   const dest = mine && task(g, mine).id
-  if (dest && spots[dest] && !mine.job) {
+  if (!g.lesson && dest && spots[dest] && !mine.job) {
     const [x, y] = spots[dest],
       z = low ? 0 : Math.sin(g.t * 0.23) * 3
     if (!low) {
@@ -1012,7 +1070,14 @@ function draw(g, me, frac) {
       label(title, x, nameY + 1, 17)
     } else tag(title, x, nameY, colors[p.role], 16)
     if (held && (me === i || state.teacher)) {
-      tag(held, x, Math.max(17, nameY + (below ? 25 : -25)), 'white', 14)
+      const warning = p.recall <= 60
+      tag(
+        warning ? '회수까지 ' + sec(p.recall) + '초' : held,
+        x,
+        Math.max(17, nameY + (below ? 25 : -25)),
+        warning ? '#ff9573' : 'white',
+        warning ? 18 : 14,
+      )
     }
     if (p.job || p.ret) {
       box(x - 26, y + 23, 52, 9, 3, ink)
@@ -1026,6 +1091,7 @@ function draw(g, me, frac) {
       )
     }
   }
+  if (g.lesson) lessonSpotlight(g, mine, time)
   const recent = g.log[0]
   if (recent && recent[1].includes('출고') && g.t - recent[0] < 38) {
     let age = (g.t - recent[0]) / 38
@@ -1057,13 +1123,40 @@ function draw(g, me, frac) {
         star(-105, -3, 1.1, '#ff8046', 1.8)
         star(105, -3, 1.1, '#ff8046', 1.8)
         label(recent[1], 0, -1, 22)
+        if (g.streak >= 2) {
+          box(-71, 20, 142, 30, 10, ink, 2, gold)
+          label('★ ' + g.streak + '연속 출고', 0, 36, 19, mint)
+        }
       },
       -0.055,
     )
   }
   for (let q of g.pings) {
     let [x, y] = spots[q.id]
-    tag('도움!', x, y + 38, gold, 18)
+    const wide = q.id.startsWith('PRESS')
+    const r = 34 + (low ? 0 : Math.sin(time * 8) * 3)
+    box(x - r, y - r, 2 * r + (wide ? 46 : 0), 2 * r, 15, '#ffe3361f', 5, ink)
+    box(
+      x - r,
+      y - r,
+      2 * r + (wide ? 46 : 0),
+      2 * r,
+      15,
+      'transparent',
+      3,
+      gold,
+    )
+    const yy =
+      q.id === 'FUSE' || q.id.startsWith('FIX') || q.id.startsWith('oil')
+        ? y + 68
+        : y - 80
+    tag(
+      (roles[q.by] || '동료') + '의 도움 요청',
+      x + (wide ? 23 : 0),
+      yy,
+      gold,
+      17,
+    )
   }
   for (let [k, end] of Object.entries({ ...warnings(g), ...g.events })) {
     let [x, y] = spots[keys[k]]
@@ -1085,16 +1178,33 @@ function hitMachine(e) {
   const r = e.target.getBoundingClientRect(),
     x = ((e.clientX - r.left) * 1152) / r.width,
     y = ((e.clientY - r.top) * 672) / r.height
-  let id = Object.keys(spots).find(
-    (k) =>
-      !k.startsWith('oil') &&
-      x >= spots[k][0] - 24 &&
-      x < spots[k][0] + (k.startsWith('PRESS') ? 70 : 24) &&
-      Math.abs(y - spots[k][1]) <= 24,
-  )
-  if (id?.startsWith('FIX') && !state.g.events['jam' + id.at(-1)]) id = ''
+  // Keep direct hits exact, then use the nearest edge on small touch screens.
+  const extra =
+    e.pointerType === 'touch' || matchMedia('(pointer:coarse)').matches
+      ? Math.max(0, Math.min(33, (19 * 1152) / r.width - 24))
+      : 0
+  let id = '',
+    closest = Infinity
+  for (const [k, [sx, sy]] of Object.entries(spots)) {
+    if (
+      k.startsWith('oil') ||
+      (k.startsWith('FIX') && !state.g.events['jam' + k.at(-1)])
+    )
+      continue
+    const dx = Math.max(
+      0,
+      sx - 24 - x,
+      x - sx - (k.startsWith('PRESS') ? 70 : 24),
+    )
+    const dy = Math.max(0, Math.abs(y - sy) - 24)
+    const d = Math.hypot(dx, dy)
+    if (d === 0) return k
+    if (d <= extra && d < closest) {
+      id = k
+      closest = d
+    }
+  }
   return (
-    id ||
     ['oilW', 'oilE'].find(
       (k) =>
         state.g.events[k] &&
@@ -1102,8 +1212,7 @@ function hitMachine(e) {
         x < (map[k][2] + 1) * 48 &&
         y >= 240 &&
         y < 432,
-    ) ||
-    ''
+    ) || id
   )
 }
 const descriptions = {
@@ -1124,7 +1233,7 @@ const descriptions = {
 function inspect(g, p) {
   let panel = document.getElementById('detail')
   if (!panel || !panel.offsetWidth) return
-  let id = hoverId || task(g, p).id || p?.target || 'COOL'
+  let id = g.lesson?.id || hoverId || task(g, p).id || p?.target || 'COOL'
   if (id.startsWith('oil')) id = 'COOL'
   c = panel.getContext('2d')
   c.clearRect(0, 0, 320, 236)
