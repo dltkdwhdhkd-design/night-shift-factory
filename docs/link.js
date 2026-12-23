@@ -1391,6 +1391,7 @@ function step(g, live = true) {
 return  {
   create,
   step,
+  move,
   devices,
   reach,
   path,
@@ -2003,12 +2004,18 @@ function connect(m) {
   const ws = socket({ session: token(), last: instant, serial: 0 })
   // A join acknowledgement can be lost after the teacher allocated a seat.
   // Bind the retry to the original ticket, never to a display name alone.
-  const joining=m.op==='join' && r && m.code===r.code &&
-    typeof m.ticket==='string' && /^[a-f0-9-]{36}$/.test(m.ticket)
-  const seat=joining && r.teams.flatMap(t=>t.seats).find(s=>s.ticket===m.ticket && s.key)
-  if(seat)attach(ws,r,seat.key)
-  else enter(ws,m)
-  if(joining && ws.r)locate(ws.r,ws.key).s.ticket=m.ticket
+  const joining =
+    m.op === 'join' &&
+    r &&
+    m.code === r.code &&
+    typeof m.ticket === 'string' &&
+    /^[a-f0-9-]{36}$/.test(m.ticket)
+  const seat =
+    joining &&
+    r.teams.flatMap((t) => t.seats).find((s) => s.ticket === m.ticket && s.key)
+  if (seat) attach(ws, r, seat.key)
+  else enter(ws, m)
+  if (joining && ws.r) locate(ws.r, ws.key).s.ticket = m.ticket
   if (ws.r) r = ws.r
   return ws
 }
@@ -2041,9 +2048,16 @@ function run(ws, packet) {
 function expire() {
   for (const ws of clients.values()) if (instant - ws.last > 6500) detach(ws)
 }
-function output(ws) {
+function output(ws, list) {
   let messages = ws.messages.splice(0)
-  if (ws.r) messages.push(snapshot(r, ws, summary(r)))
+  if (ws.r) {
+    const m = snapshot(r, ws, list || summary(r))
+    if (!m.teacher && m.phase === 'work' && m.g && r.mode !== 'practice') {
+      const p = r.teams[m.a].g.ps[m.b]
+      m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+    }
+    messages.push(m)
+  }
   return { session: ws.session, messages }
 }
 function exportState() {
@@ -2062,9 +2076,129 @@ function exportState() {
   )
   return { room: r, links, serial }
 }
-return { connect, clients, run, output, expire, exportState, until, detach }
+return {
+  standings: () => summary(r),
+  connect,
+  clients,
+  run,
+  output,
+  expire,
+  exportState,
+  until,
+  detach,
+}
 
 }
+// Predict the local sprite only. Jobs, inventory, clock, and points always
+// come from the teacher. The private player copy never runs a queued action.
+class LocalMotion {
+  constructor() {
+    this.serial = 0
+    this.rtt = 80
+  }
+  input(m) {
+    if (!this.state || !['go', 'use', 'move', 'dash'].includes(m.op)) return
+    const { g, b } = this.state
+    const point = this.sample(performance.now()) || g.ps[b]
+    const axis = m.op === 'move' ? [m.x, m.y, !!m.blur].join('/') : null
+    if (axis && this.axis === axis) return
+    this.axis = axis
+    const at = performance.now()
+    m.trace = ++this.serial
+    this.waiting = { at, trace: m.trace, id: m.op === 'go' ? m.id : null }
+    const p = this.copy(point.x, point.y)
+    if (m.op === 'go') E.go(g, p, m.id, m.uid)
+    if (m.op === 'move') {
+      p.dx = m.x
+      p.dy = m.y
+    }
+    if (m.op === 'dash' || m.op === 'use') {
+      this.samples = null
+      return
+    }
+    this.plan(p, at, 0)
+  }
+  copy(x, y) {
+    return { x, y, dx: 0, dy: 0, h: [], queue: [], idle: 0 }
+  }
+  update(s) {
+    const now = performance.now()
+    if (!s.g || s.phase !== 'work' || s.paused || s.resume || !s.nav) {
+      this.state = this.waiting = this.samples = this.axis = null
+      return
+    }
+    this.state = s
+    const [trace, dx, dy, route] = s.nav
+    const p = s.g.ps[s.b]
+    if (this.waiting) {
+      const age = now - this.waiting.at
+      if (trace !== this.waiting.trace && age < 900) return
+      if (trace === this.waiting.trace) {
+        const estimate = Math.min(450, Math.max(0, age - 25))
+        this.rtt = this.measured ? this.rtt * 0.75 + estimate * 0.25 : estimate
+        this.measured = true
+      }
+      this.waiting = null
+    }
+    if (p.dash) {
+      this.samples = null
+      return
+    }
+    const current = this.sample(now)
+    const player = this.copy(p.x, p.y)
+    player.dx = dx
+    player.dy = dy
+    if (p.auto && Array.isArray(route) && Object.hasOwn(E.devices, p.auto)) {
+      player.auto = {
+        id: p.auto,
+        uid: E.line(s.g, p.auto)?.uid,
+        route: route.slice(),
+      }
+    }
+    this.plan(player, now, this.rtt, current)
+  }
+  plan(p, now, lead, from) {
+    const { g, up } = this.state
+    const view = { ...g, up }
+    const samples = [[p.x, p.y]]
+    // At most 0.9 seconds without a new snapshot, even if the network stalls.
+    for (let i = 0; i < 18 && (p.auto || p.dx || p.dy); i++) {
+      E.move(view, p)
+      samples.push([p.x, p.y])
+    }
+    this.samples = samples
+    this.at = now
+    this.lead = lead
+    this.offsetX = this.offsetY = 0
+    if (from) {
+      const to = this.sample(now)
+      if (Math.hypot(from.x - to.x, from.y - to.y) < 2.5) {
+        this.offsetX = from.x - to.x
+        this.offsetY = from.y - to.y
+      }
+    }
+  }
+  sample(now) {
+    if (!this.samples) return
+    const t = Math.max(0, now - this.at)
+    const tick = Math.min((t + this.lead) / 50, this.samples.length - 1)
+    const i = Math.floor(tick)
+    const [x, y] = this.samples[i],
+      [nx, ny] = this.samples[i + 1] || this.samples[i]
+    const dx = nx - x,
+      dy = ny - y
+    const ease = Math.max(0, 1 - t / 110)
+    return {
+      x: x + dx * (tick - i) + this.offsetX * ease,
+      y: y + dy * (tick - i) + this.offsetY * ease,
+      moving: !!(dx || dy),
+      dx,
+      dy,
+      pending: this.waiting?.id,
+    }
+  }
+}
+
 // A browser-to-browser fallback for networks where ICE cannot find a route.
 // Only ephemeral public keys and random connection IDs are sent in clear.
 // One MQTT connection on the teacher device serves the entire classroom.
@@ -2092,6 +2226,58 @@ async function exchange() {
     },
   }
 }
+// Every delta refers to a complete image, never to another delta. A missed
+// QoS 0 message cannot corrupt the next position. The receiver never merges
+// arbitrary object paths from the network.
+function fields(m) {
+  const { left, nav, g, ...room } = m
+  const { t, lines, ps, ...game } = g
+  const xy = []
+  const players = ps.map(({ x, y, ...actor }) => {
+    xy.push(x, y)
+    return actor
+  })
+  return [[left, t, nav, xy], room, game, ...lines, ...players]
+}
+function compact(channel, m, n, now) {
+  if (m.phase !== 'work' || m.paused || m.resume || !m.g) {
+    if (m.phase) channel.anchor = null
+    return m
+  }
+  const base = channel.anchor
+  const values = fields(m)
+  const encoded = values.map((v) => JSON.stringify(v))
+  if (!base || now - base.at >= 1000) {
+    channel.anchor = { n, encoded, at: now }
+    return { frame: values }
+  }
+  const diff = values.map((v, i) => (encoded[i] === base.encoded[i] ? null : v))
+  return { ref: base.n, diff }
+}
+function expand(channel, packet, n) {
+  if (!packet?.frame && !packet?.diff) return packet
+  if (packet.frame) {
+    if (!Array.isArray(packet.frame) || packet.frame.length !== 9) return
+    channel.anchor = { n, values: packet.frame }
+  } else if (
+    !channel.anchor ||
+    packet.ref !== channel.anchor.n ||
+    !Array.isArray(packet.diff) ||
+    packet.diff.length !== 9
+  )
+    return
+  const [moving, room, game, a, b, ...actors] = channel.anchor.values.map(
+    (v, i) => packet.diff?.[i] ?? v,
+  )
+  const [left, t, nav, xy] = moving
+  const ps = actors.map((actor, i) => ({
+    ...actor,
+    x: xy[i * 2],
+    y: xy[i * 2 + 1],
+  }))
+  return { ...room, left, nav, g: { ...game, t, ps, lines: [a, b] } }
+}
+
 class RelayChannel {
   constructor(bus, id, key) {
     this.bus = bus
@@ -2133,7 +2319,13 @@ class RelayChannel {
         'vote',
         'leave',
       ].includes(msg.op)
-    const data = utf8.encode(JSON.stringify([++this.sent, msg]))
+    const n = ++this.sent
+    // Opt in on the seat request, so old and new Pages builds interoperate.
+    if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
+      msg = { ...msg, compact: 1 }
+    if (this.bus.teacher && this.compact)
+      msg = compact(this, msg, n, Date.now())
+    const data = utf8.encode(JSON.stringify([n, msg]))
     this.out = this.out
       .then(async () => {
         if (!this.open) return
@@ -2172,7 +2364,10 @@ class RelayChannel {
         const [n, msg] = JSON.parse(decode.decode(data))
         if (!this.open || !Number.isSafeInteger(n) || n <= this.received) return
         this.received = n
-        this.events.data?.(msg)
+        if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore'))
+          this.compact = msg.compact === 1
+        const decoded = this.bus.teacher ? msg : expand(this, msg, n)
+        if (decoded) this.events.data?.(decoded)
       })
       .catch(() => {}) // Ignore forged or malformed public broker traffic.
   }
@@ -2346,7 +2541,8 @@ return class FactoryLink {
   constructor() {
     this.readyState = 1
     this.links = new Map()
-    this.loop = setInterval(() => this.tick(), 50)
+    this.nextTick = 0
+    this.loop = setInterval(() => this.pulse(), 50)
     this.count = 0
     this.serial = 0
     this.epoch = 0
@@ -2376,6 +2572,8 @@ return class FactoryLink {
     this.peer?.destroy()
     this.peer = null
     this.links.clear()
+    this.lastMove = null
+    this.motion = null
     this.channel = null
     this.host = null
     this.game = null
@@ -2422,6 +2620,19 @@ return class FactoryLink {
       return
     }
     if (this.channel?.open && this.joined) {
+      // Direction changes go straight out. A held key only needs enough
+      // repeats to maintain the simulation's 350 ms input lease.
+      if (this.channel.relay && m.op === 'move' && !m.blur && (m.x || m.y)) {
+        const t = time()
+        if (
+          this.lastMove?.x === m.x &&
+          this.lastMove.y === m.y &&
+          t - this.lastMove.at < 170
+        )
+          return
+        this.lastMove = { x: m.x, y: m.y, at: t }
+      } else this.lastMove = null
+      this.motion?.input(m)
       this.channel.send(m)
       return
     }
@@ -2620,6 +2831,17 @@ return class FactoryLink {
         }
         this.game.until(t)
         this.game.run(client.ws, { serial: ++client.serial, ops: [m] })
+        if (Number.isSafeInteger(m.trace)) client.ws.trace = m.trace
+        if (this.host.r?.phase === 'work') {
+          if (m.op === 'move') {
+            const axis = [m.x, m.y, !!m.blur].join('/')
+            if (axis !== client.axis) client.fast = true
+            client.axis = axis
+          } else if (['go', 'use', 'dash', 'return', 'ping'].includes(m.op)) {
+            client.fast = true
+            client.axis = null
+          }
+        }
         if (!client.ws.r) {
           for (const msg of client.ws.messages.splice(0)) conn.send(msg)
           setTimeout(drop, conn.relay ? 2200 : 200)
@@ -2738,7 +2960,13 @@ return class FactoryLink {
           msg.student = true
         }
         if (msg.choices && this.pending.op !== 'lookup') return
-        if (msg.phase) msg.viaRelay = !!conn.relay
+        if (msg.phase) {
+          msg.viaRelay = !!conn.relay
+          if (typeof document !== 'undefined') {
+            this.motion ??= new LocalMotion()
+            this.motion.update(msg)
+          }
+        }
         this.message(msg)
       })
       const lookup = () => {
@@ -2783,19 +3011,34 @@ return class FactoryLink {
       relay()
     }
   }
-  flush() {
+  flush(partial = false) {
     if (!this.host) return
     const t = time()
+    let standings
     const idle =
       this.host.r &&
       (this.host.r.paused || ['lobby', 'result'].includes(this.host.r.phase))
     for (const [conn, client] of this.links) {
       const seat = client.ws
       if (!seat || !conn.open) continue
-      if (conn.relay && !idle && seat.r && t - client.sentAt < 185) continue
-      if (conn.relay && !idle) client.sentAt = t
+      const fast = client.fast && t - client.sentAt >= 45
+      if (partial && !fast && (!conn.relay || idle || t - client.sentAt < 185))
+        continue
+      if (
+        conn.relay &&
+        !idle &&
+        seat.r &&
+        !fast &&
+        t - client.sentAt < 185 &&
+        client.lastPhase === seat.r.phase
+      )
+        continue
       if (conn.dataChannel?.bufferedAmount > 32000 && seat.r) continue
-      for (const m of this.game.output(seat).messages) {
+      client.fast = false
+      client.lastPhase = seat.r?.phase
+      if (!idle) client.sentAt = t
+      if (seat.r) standings ??= this.game.standings()
+      for (const m of this.game.output(seat, standings).messages) {
         // Send changes immediately. When idle, refresh unchanged snapshots
         // once every two seconds to keep both ends aware of the connection.
         if (m.phase && idle) {
@@ -2808,7 +3051,8 @@ return class FactoryLink {
         conn.send(m)
       }
     }
-    for (const m of this.game.output(this.host).messages) {
+    if (partial) return
+    for (const m of this.game.output(this.host, standings).messages) {
       if (m.phase && this.teacher) {
         const seats = [...this.links.entries()].filter(([_, v]) => v.ws?.r)
         m.network = {
@@ -2832,6 +3076,14 @@ return class FactoryLink {
       )
     }
   }
+  // Timers may be delayed for seconds under browser scheduling pressure.
+  // Let animation frames share the same deadline. No catch-up broadcasts.
+  pulse() {
+    const t = time()
+    if (t < this.nextTick && this.nextTick - t < 1000) return
+    this.nextTick = Math.max(t + 10, Math.min(t + 50, this.nextTick + 50))
+    this.tick()
+  }
   tick() {
     const t = time()
     this.count++
@@ -2852,7 +3104,7 @@ return class FactoryLink {
         this.backup()
       }
       this.game.until(t)
-      if (this.count % 2 === 0 || !this.teacher) this.flush()
+      this.flush(this.teacher && this.count % 2 === 1)
       if (this.count % 20 === 0) {
         this.backup()
         for (const [conn, client] of this.links)

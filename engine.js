@@ -786,6 +786,7 @@ function step(g, live = true) {
 module.exports = {
   create,
   step,
+  move,
   devices,
   reach,
   path,

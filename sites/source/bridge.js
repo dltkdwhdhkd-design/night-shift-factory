@@ -21,12 +21,18 @@ function connect(m) {
   const ws = socket({ session: token(), last: instant, serial: 0 })
   // A join acknowledgement can be lost after the teacher allocated a seat.
   // Bind the retry to the original ticket, never to a display name alone.
-  const joining=m.op==='join' && r && m.code===r.code &&
-    typeof m.ticket==='string' && /^[a-f0-9-]{36}$/.test(m.ticket)
-  const seat=joining && r.teams.flatMap(t=>t.seats).find(s=>s.ticket===m.ticket && s.key)
-  if(seat)attach(ws,r,seat.key)
-  else enter(ws,m)
-  if(joining && ws.r)locate(ws.r,ws.key).s.ticket=m.ticket
+  const joining =
+    m.op === 'join' &&
+    r &&
+    m.code === r.code &&
+    typeof m.ticket === 'string' &&
+    /^[a-f0-9-]{36}$/.test(m.ticket)
+  const seat =
+    joining &&
+    r.teams.flatMap((t) => t.seats).find((s) => s.ticket === m.ticket && s.key)
+  if (seat) attach(ws, r, seat.key)
+  else enter(ws, m)
+  if (joining && ws.r) locate(ws.r, ws.key).s.ticket = m.ticket
   if (ws.r) r = ws.r
   return ws
 }
@@ -59,9 +65,16 @@ function run(ws, packet) {
 function expire() {
   for (const ws of clients.values()) if (instant - ws.last > 6500) detach(ws)
 }
-function output(ws) {
+function output(ws, list) {
   let messages = ws.messages.splice(0)
-  if (ws.r) messages.push(snapshot(r, ws, summary(r)))
+  if (ws.r) {
+    const m = snapshot(r, ws, list || summary(r))
+    if (!m.teacher && m.phase === 'work' && m.g && r.mode !== 'practice') {
+      const p = r.teams[m.a].g.ps[m.b]
+      m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+    }
+    messages.push(m)
+  }
   return { session: ws.session, messages }
 }
 function exportState() {
@@ -80,4 +93,14 @@ function exportState() {
   )
   return { room: r, links, serial }
 }
-return { connect, clients, run, output, expire, exportState, until, detach }
+return {
+  standings: () => summary(r),
+  connect,
+  clients,
+  run,
+  output,
+  expire,
+  exportState,
+  until,
+  detach,
+}

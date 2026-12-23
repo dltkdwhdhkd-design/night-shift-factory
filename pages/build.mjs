@@ -48,7 +48,7 @@ ${read('sites/source/bridge.js')}
 }`
 write(
   'link.js',
-  `window.FactoryLink=(()=>{\n${core}\n${read('pages/relay.js')}\n${read('pages/link-source.js')}\n})()\n`,
+  `window.FactoryLink=(()=>{\n${core}\n${read('pages/motion.js')}\n${read('pages/relay.js')}\n${read('pages/link-source.js')}\n})()\n`,
 )
 const html = read('index.html')
   .replace(

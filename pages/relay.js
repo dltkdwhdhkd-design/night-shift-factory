@@ -25,6 +25,58 @@ async function exchange() {
     },
   }
 }
+// Every delta refers to a complete image, never to another delta. A missed
+// QoS 0 message cannot corrupt the next position. The receiver never merges
+// arbitrary object paths from the network.
+function fields(m) {
+  const { left, nav, g, ...room } = m
+  const { t, lines, ps, ...game } = g
+  const xy = []
+  const players = ps.map(({ x, y, ...actor }) => {
+    xy.push(x, y)
+    return actor
+  })
+  return [[left, t, nav, xy], room, game, ...lines, ...players]
+}
+function compact(channel, m, n, now) {
+  if (m.phase !== 'work' || m.paused || m.resume || !m.g) {
+    if (m.phase) channel.anchor = null
+    return m
+  }
+  const base = channel.anchor
+  const values = fields(m)
+  const encoded = values.map((v) => JSON.stringify(v))
+  if (!base || now - base.at >= 1000) {
+    channel.anchor = { n, encoded, at: now }
+    return { frame: values }
+  }
+  const diff = values.map((v, i) => (encoded[i] === base.encoded[i] ? null : v))
+  return { ref: base.n, diff }
+}
+function expand(channel, packet, n) {
+  if (!packet?.frame && !packet?.diff) return packet
+  if (packet.frame) {
+    if (!Array.isArray(packet.frame) || packet.frame.length !== 9) return
+    channel.anchor = { n, values: packet.frame }
+  } else if (
+    !channel.anchor ||
+    packet.ref !== channel.anchor.n ||
+    !Array.isArray(packet.diff) ||
+    packet.diff.length !== 9
+  )
+    return
+  const [moving, room, game, a, b, ...actors] = channel.anchor.values.map(
+    (v, i) => packet.diff?.[i] ?? v,
+  )
+  const [left, t, nav, xy] = moving
+  const ps = actors.map((actor, i) => ({
+    ...actor,
+    x: xy[i * 2],
+    y: xy[i * 2 + 1],
+  }))
+  return { ...room, left, nav, g: { ...game, t, ps, lines: [a, b] } }
+}
+
 class RelayChannel {
   constructor(bus, id, key) {
     this.bus = bus
@@ -66,7 +118,13 @@ class RelayChannel {
         'vote',
         'leave',
       ].includes(msg.op)
-    const data = utf8.encode(JSON.stringify([++this.sent, msg]))
+    const n = ++this.sent
+    // Opt in on the seat request, so old and new Pages builds interoperate.
+    if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
+      msg = { ...msg, compact: 1 }
+    if (this.bus.teacher && this.compact)
+      msg = compact(this, msg, n, Date.now())
+    const data = utf8.encode(JSON.stringify([n, msg]))
     this.out = this.out
       .then(async () => {
         if (!this.open) return
@@ -105,7 +163,10 @@ class RelayChannel {
         const [n, msg] = JSON.parse(decode.decode(data))
         if (!this.open || !Number.isSafeInteger(n) || n <= this.received) return
         this.received = n
-        this.events.data?.(msg)
+        if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore'))
+          this.compact = msg.compact === 1
+        const decoded = this.bus.teacher ? msg : expand(this, msg, n)
+        if (decoded) this.events.data?.(decoded)
       })
       .catch(() => {}) // Ignore forged or malformed public broker traffic.
   }

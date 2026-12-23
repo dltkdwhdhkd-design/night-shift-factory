@@ -96,17 +96,17 @@ function grad(y, h, ...stops) {
 }
 const hardhatShade = ['#ed831c', '#0997a6', '#794ad6', '#ce3447']
 const hardhatLight = ['#ffed7e', '#b9ffde', '#ead3ff', '#ffbd8b']
-function worker(x, y, i, k = 1, step = 0, task = false, t = 0, face = 1) {
+function worker(x, y, i, k = 1, step = 0, task = false, t = 0, face = 1, pose) {
   local(x, y, k, () => {
     const col = colors[i],
       shade = hardhatShade[i],
       light = hardhatLight[i],
       dark = i === 1
     const fur = ['#fff7e2', '#30304b', '#ffedff', '#ffbc6c'][i]
-    const blink = t > 0 && (t + i * 0.67) % 3.5 < 0.115
+    const blink = pose?.blink ?? (t > 0 && (t + i * 0.67) % 3.5 < 0.115)
     const bounce = t
       ? Math.sin(t * 3.6 + i * 2) * 0.85 - Math.abs(step) * 0.7
-      : 0
+      : -Math.abs(step) * 0.7
     oval(0, 19, 23, 6, '#17214942')
     c.scale(face, 1)
     if (i !== 2) {
@@ -124,7 +124,9 @@ function worker(x, y, i, k = 1, step = 0, task = false, t = 0, face = 1) {
     box(-9, 6, 18, 7, 2, '#498be0')
     for (let j of [-1, 1]) {
       dot(j * 7, 7, 1.55, '#ffde65')
-      const paw = task ? -2 + Math.sin(t * 19) * 2 * j : 7 - j * step
+      const paw = task
+        ? -2 + (pose?.paw ?? Math.sin(t * 19) * 2) * j
+        : 7 - j * step
       dot(j * 15, paw, 6, fur, 2.3)
       dot(j * 15 - 1, paw - 2, 2, '#fff9')
     }
@@ -286,6 +288,7 @@ let spots = {},
   background
 // Paint the hall once. The moving parts and players are separate from this layer.
 function prepare() {
+  factoryKey = null
   background = document.createElement('canvas')
   background.width = 1152
   background.height = 672
@@ -584,7 +587,7 @@ function machine(id, x, y, g, active) {
       (g.t +
         (state.paused || low
           ? 0
-          : Math.min(2, (performance.now() - since) / 50))) /
+          : Math.min(6, (performance.now() - since) / 50))) /
       20
   let work = g.ps.find((p) => p.job?.id === id),
     ratio = work ? 1 - work.job.left / work.job.total : 0
@@ -823,12 +826,123 @@ function lessonSpotlight(g, mine, time) {
   }
 }
 
+// The floor and inactive equipment rarely change. Rebuild a single layer
+// when their visual state changes. Keep the fan, belts and actors live.
+let factoryKey, factoryLayer
+function factoryFloor(g, keys) {
+  const key = [
+    low,
+    Object.keys(g.events).join(','),
+    ...g.lines.map((l) =>
+      [
+        l.stage,
+        l.m,
+        l.need?.length,
+        l.power,
+        l.box,
+        l.toy,
+        l.stage === 2 ? l.progress : 0,
+      ].join('/'),
+    ),
+    ...g.ps.map((p) => (p.job ? p.job.id + p.job.left : '')),
+    g.ships && g.log[0]?.[1].includes('출고') && g.t - g.log[0][0] < 24
+      ? g.t
+      : -1,
+  ].join('|')
+  if (key !== factoryKey) {
+    if (!factoryLayer) {
+      factoryLayer = document.createElement('canvas')
+      factoryLayer.width = 1152
+      factoryLayer.height = 672
+    }
+    const screen = c
+    c = factoryLayer.getContext('2d')
+    c.clearRect(0, 0, 1152, 672)
+    c.drawImage(background, 0, 0)
+    for (let k of ['oilW', 'oilE'])
+      if (g.events[k]) {
+        let [x, y] = spots[k]
+        box(
+          map[k][0] * 48,
+          240,
+          (map[k][2] - map[k][0] + 1) * 48,
+          192,
+          18,
+          '#52467ec9',
+        )
+        label('기름', x, y + 60, 19, 'white')
+      }
+    for (let [id, [x, y]] of Object.entries(spots)) {
+      if (id.startsWith('oil') || id === 'COOL') continue
+      let l = g.lines[Number(id.endsWith('_B'))],
+        col = id.endsWith('_A') ? mint : id.endsWith('_B') ? blue : gold
+      let active = Object.keys(g.events).some((k) => keys[k] === id)
+      if (id.startsWith('FIX') && !active) continue
+      machine(id, x, y, g, active)
+      if (id.startsWith('PRESS')) {
+        tag('금형 ' + l.m, x + 23, y + 40, col, 15)
+      } else if (
+        id.startsWith('POWER') ||
+        id.startsWith('IN') ||
+        id.startsWith('PACK')
+      )
+        tag(machineNames[id], x, y + 40, col, 15)
+      else if (id.startsWith('BOX')) tag(machineNames[id], x + 50, y, gold, 15)
+      else if (id.startsWith('FIX')) tag('수리', x, y + 40, red)
+      else if (id === 'GEN' || id === 'TRUCK')
+        tag(machineNames[id], x, y - 44, gold)
+      else if (id === 'FUSE') tag('차단기', x + 58, y)
+      else tag(machineNames[id], x, y - 40, gold)
+    }
+
+    c = screen
+    factoryKey = key
+  }
+  c.drawImage(factoryLayer, 0, 0)
+}
+
+// Only floor actors use this small set of poses. Menus still use vector art.
+const poses = new Map()
+function floorWorker(x, y, role, moving, working, time, face) {
+  const step = moving && !low ? Math.round(Math.sin(time * 14) * 3) : 0
+  const paw = working && !low ? Math.round(Math.sin(time * 19) * 2) : 0
+  const blink = time > 0 && (time + role * 0.67) % 3.5 < 0.115
+  const pose = [role, working, step, paw, blink].join('/')
+  let sprite = poses.get(pose)
+  if (!sprite) {
+    sprite = document.createElement('canvas')
+    sprite.width = 80
+    sprite.height = 96
+    const screen = c
+    c = sprite.getContext('2d')
+    worker(40, 64, role, 1.06, step, working, 0, 1, { blink, paw })
+    c = screen
+    poses.set(pose, sprite)
+  }
+  c.save()
+  c.translate(x, y + (time ? Math.sin(time * 3.6 + role * 2) * 0.85 : 0))
+  c.scale(face, 1)
+  c.drawImage(sprite, -40, -64)
+  c.restore()
+}
 function draw(g, me, frac) {
   c = document.getElementById('factory').getContext('2d')
-  c.drawImage(background, 0, 0)
   const time = low
     ? 0
-    : (g.t + (state.paused || state.resume ? 0 : frac * 2)) / 20
+    : (g.t +
+        (state.paused || state.resume
+          ? 0
+          : Math.min(6, (performance.now() - since) / 50))) /
+      20
+  let mine = g.ps[me],
+    keys = {
+      jamA: 'FIX_A',
+      jamB: 'FIX_B',
+      power: 'FUSE',
+      oilW: 'oilW',
+      oilE: 'oilE',
+    }
+  factoryFloor(g, keys)
   for (let x of [217, 935]) {
     local(x, 645, 1, () => {
       gear(0, 0, 21, g.events.power ? 0 : time)
@@ -844,27 +958,6 @@ function draw(g, me, frac) {
       }
     })
   }
-  let mine = g.ps[me],
-    keys = {
-      jamA: 'FIX_A',
-      jamB: 'FIX_B',
-      power: 'FUSE',
-      oilW: 'oilW',
-      oilE: 'oilE',
-    }
-  for (let k of ['oilW', 'oilE'])
-    if (g.events[k]) {
-      let [x, y] = spots[k]
-      box(
-        map[k][0] * 48,
-        240,
-        (map[k][2] - map[k][0] + 1) * 48,
-        192,
-        18,
-        '#52467ec9',
-      )
-      label('기름', x, y + 60, 19, 'white')
-    }
   for (let [i, l] of g.lines.entries()) {
     let y = i ? 456 : 216
     const running = !g.events.power && !g.events['jam' + l.id]
@@ -892,35 +985,14 @@ function draw(g, me, frac) {
       c.restore()
     }
   }
-  for (let [id, [x, y]] of Object.entries(spots)) {
-    if (id.startsWith('oil')) continue
-    let l = g.lines[Number(id.endsWith('_B'))],
-      col = id.endsWith('_A') ? mint : id.endsWith('_B') ? blue : gold
-    let active = Object.keys(g.events).some((k) => keys[k] === id)
-    if (id.startsWith('FIX') && !active) continue
-    machine(id, x, y, g, active)
-    if (id.startsWith('PRESS')) {
-      tag('금형 ' + l.m, x + 23, y + 40, col, 15)
-    } else if (
-      id.startsWith('POWER') ||
-      id.startsWith('IN') ||
-      id.startsWith('PACK')
-    )
-      tag(machineNames[id], x, y + 40, col, 15)
-    else if (id.startsWith('BOX')) tag(machineNames[id], x + 50, y, gold, 15)
-    else if (id.startsWith('FIX')) tag('수리', x, y + 40, red)
-    else if (id === 'COOL')
-      tag(
-        g.cool ? '냉각 ' + Math.ceil(g.cool / 20) + '초' : '냉각',
-        x,
-        y + 41,
-        '#84ebff',
-      )
-    else if (id === 'GEN' || id === 'TRUCK')
-      tag(machineNames[id], x, y - 44, gold)
-    else if (id === 'FUSE') tag('차단기', x + 58, y)
-    else tag(machineNames[id], x, y - 40, gold)
-  }
+  const [cx, cy] = spots.COOL
+  machine('COOL', cx, cy, g, false)
+  tag(
+    g.cool ? '냉각 ' + Math.ceil(g.cool / 20) + '초' : '냉각',
+    cx,
+    cy + 41,
+    '#84ebff',
+  )
   for (let [i, l] of g.lines.entries())
     if (l.stage) {
       let y = i ? 456 : 216
@@ -985,7 +1057,9 @@ function draw(g, me, frac) {
           l.box ? mint : gold,
         )
     }
-  let selected = !g.lesson && (hoverId || mine?.auto || mine?.target)
+  const localMotion = !g.lesson && mine && ws?.motion?.sample(performance.now())
+  let selected =
+    !g.lesson && (localMotion?.pending || hoverId || mine?.auto || mine?.target)
   if (selected) {
     let [x, y] = spots[selected]
     const width = selected.startsWith('PRESS') ? 99 : 54
@@ -1013,15 +1087,21 @@ function draw(g, me, frac) {
       )
   }
   for (let [i, p] of g.ps.entries()) {
-    let before = previous?.ps[i],
+    let before = blendFrom[i] || previous?.ps[i],
       x = p.x,
       y = p.y,
       moving = false
-    if (before && Math.hypot(x - before.x, y - before.y) < 1.5) {
-      moving = x !== before.x || y !== before.y
+    if (i === me && localMotion) {
+      x = localMotion.x
+      y = localMotion.y
+      moving = localMotion.moving
+      before = { x: p.x - localMotion.dx, y: p.y - localMotion.dy }
+    } else if (before && Math.hypot(x - before.x, y - before.y) < 3) {
+      moving = Math.hypot(x - before.x, y - before.y) > 0.01 && frac < 1
       x = before.x + (x - before.x) * frac
       y = before.y + (y - before.y) * frac
     }
+    lastPaint[i] = { x, y }
     x *= 48
     y *= 48
     if (i === me) {
@@ -1041,12 +1121,11 @@ function draw(g, me, frac) {
         )
       }
     }
-    worker(
+    floorWorker(
       x,
       y,
       p.role,
-      1.06,
-      moving && !low ? Math.sin(time * 14) * 3 : 0,
+      moving,
       !!p.job,
       time,
       moving && before.x > p.x ? -1 : 1,

@@ -39,7 +39,8 @@ return class FactoryLink {
   constructor() {
     this.readyState = 1
     this.links = new Map()
-    this.loop = setInterval(() => this.tick(), 50)
+    this.nextTick = 0
+    this.loop = setInterval(() => this.pulse(), 50)
     this.count = 0
     this.serial = 0
     this.epoch = 0
@@ -69,6 +70,8 @@ return class FactoryLink {
     this.peer?.destroy()
     this.peer = null
     this.links.clear()
+    this.lastMove = null
+    this.motion = null
     this.channel = null
     this.host = null
     this.game = null
@@ -115,6 +118,19 @@ return class FactoryLink {
       return
     }
     if (this.channel?.open && this.joined) {
+      // Direction changes go straight out. A held key only needs enough
+      // repeats to maintain the simulation's 350 ms input lease.
+      if (this.channel.relay && m.op === 'move' && !m.blur && (m.x || m.y)) {
+        const t = time()
+        if (
+          this.lastMove?.x === m.x &&
+          this.lastMove.y === m.y &&
+          t - this.lastMove.at < 170
+        )
+          return
+        this.lastMove = { x: m.x, y: m.y, at: t }
+      } else this.lastMove = null
+      this.motion?.input(m)
       this.channel.send(m)
       return
     }
@@ -313,6 +329,17 @@ return class FactoryLink {
         }
         this.game.until(t)
         this.game.run(client.ws, { serial: ++client.serial, ops: [m] })
+        if (Number.isSafeInteger(m.trace)) client.ws.trace = m.trace
+        if (this.host.r?.phase === 'work') {
+          if (m.op === 'move') {
+            const axis = [m.x, m.y, !!m.blur].join('/')
+            if (axis !== client.axis) client.fast = true
+            client.axis = axis
+          } else if (['go', 'use', 'dash', 'return', 'ping'].includes(m.op)) {
+            client.fast = true
+            client.axis = null
+          }
+        }
         if (!client.ws.r) {
           for (const msg of client.ws.messages.splice(0)) conn.send(msg)
           setTimeout(drop, conn.relay ? 2200 : 200)
@@ -431,7 +458,13 @@ return class FactoryLink {
           msg.student = true
         }
         if (msg.choices && this.pending.op !== 'lookup') return
-        if (msg.phase) msg.viaRelay = !!conn.relay
+        if (msg.phase) {
+          msg.viaRelay = !!conn.relay
+          if (typeof document !== 'undefined') {
+            this.motion ??= new LocalMotion()
+            this.motion.update(msg)
+          }
+        }
         this.message(msg)
       })
       const lookup = () => {
@@ -476,19 +509,34 @@ return class FactoryLink {
       relay()
     }
   }
-  flush() {
+  flush(partial = false) {
     if (!this.host) return
     const t = time()
+    let standings
     const idle =
       this.host.r &&
       (this.host.r.paused || ['lobby', 'result'].includes(this.host.r.phase))
     for (const [conn, client] of this.links) {
       const seat = client.ws
       if (!seat || !conn.open) continue
-      if (conn.relay && !idle && seat.r && t - client.sentAt < 185) continue
-      if (conn.relay && !idle) client.sentAt = t
+      const fast = client.fast && t - client.sentAt >= 45
+      if (partial && !fast && (!conn.relay || idle || t - client.sentAt < 185))
+        continue
+      if (
+        conn.relay &&
+        !idle &&
+        seat.r &&
+        !fast &&
+        t - client.sentAt < 185 &&
+        client.lastPhase === seat.r.phase
+      )
+        continue
       if (conn.dataChannel?.bufferedAmount > 32000 && seat.r) continue
-      for (const m of this.game.output(seat).messages) {
+      client.fast = false
+      client.lastPhase = seat.r?.phase
+      if (!idle) client.sentAt = t
+      if (seat.r) standings ??= this.game.standings()
+      for (const m of this.game.output(seat, standings).messages) {
         // Send changes immediately. When idle, refresh unchanged snapshots
         // once every two seconds to keep both ends aware of the connection.
         if (m.phase && idle) {
@@ -501,7 +549,8 @@ return class FactoryLink {
         conn.send(m)
       }
     }
-    for (const m of this.game.output(this.host).messages) {
+    if (partial) return
+    for (const m of this.game.output(this.host, standings).messages) {
       if (m.phase && this.teacher) {
         const seats = [...this.links.entries()].filter(([_, v]) => v.ws?.r)
         m.network = {
@@ -525,6 +574,14 @@ return class FactoryLink {
       )
     }
   }
+  // Timers may be delayed for seconds under browser scheduling pressure.
+  // Let animation frames share the same deadline. No catch-up broadcasts.
+  pulse() {
+    const t = time()
+    if (t < this.nextTick && this.nextTick - t < 1000) return
+    this.nextTick = Math.max(t + 10, Math.min(t + 50, this.nextTick + 50))
+    this.tick()
+  }
   tick() {
     const t = time()
     this.count++
@@ -545,7 +602,7 @@ return class FactoryLink {
         this.backup()
       }
       this.game.until(t)
-      if (this.count % 2 === 0 || !this.teacher) this.flush()
+      this.flush(this.teacher && this.count % 2 === 1)
       if (this.count % 20 === 0) {
         this.backup()
         for (const [conn, client] of this.links)
