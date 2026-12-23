@@ -497,7 +497,7 @@ function clearRoom(keep = false) {
   $('room').hidden = $('play').hidden = true
 }
 function connectionInfo(){
- show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 네트워크가 WebRTC를 차단하면 다른 네트워크에서 다시 시도하세요.</p><p>연결을 시작할 때 PeerJS의 신호 및 중계 서비스를 사용합니다. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
+ show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 직접 연결이 지연되면 자동으로 암호화된 중계 연결을 시도합니다.</p><p>연결을 시작할 때 PeerJS를 사용합니다. 중계에는 EMQX와 HiveMQ의 공개 MQTT 서비스를 사용합니다. 실명은 사용하지 마세요. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
 }
 function connect() {
   ws = new FactoryLink()
@@ -525,7 +525,20 @@ function connect() {
   }
   ws.onmessage = (e) => {
     let m = JSON.parse(e.data)
-    if (m.notice) {toast(m.notice);return}
+    if (m.notice) {
+      toast(m.notice)
+      if(modal.open){clearTimeout(toastTimer);modal.querySelector('.error').style.color='#ffdc74'}
+      return
+    }
+    if (m.choices && modal.open)modal.querySelector('.error').hidden=true
+    if(m.error && modal.open){
+      const el=modal.querySelector('.error')
+      if(el)el.style.color=''
+      clearTimeout(toastTimer)
+      toast(m.error)
+      clearTimeout(toastTimer)
+      return
+    }
     if (m.error) {
       if (sessionStorage.shift && /복귀 권한|방 번호/.test(m.error)) clearRoom()
       return toast(m.error)
