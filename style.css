@@ -2537,3 +2537,70 @@ th {
     height: 3px;
   }
 }
+
+/* Classroom transport and per-room QR invitation */
+.class-qr {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  margin: 12px auto 18px;
+  text-align: center;
+}
+.class-qr img {
+  display: block;
+  width: min(100%, 48vh, 369px);
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  border-radius: 13px;
+}
+.class-qr strong {
+  font: normal 36px var(--display);
+  color: #ffdb4a;
+  letter-spacing: 5px;
+}
+.route-info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: #0e2349;
+  border: 1px solid #4471a5;
+  border-radius: 10px;
+  color: #73efcc;
+  font-size: 16px;
+}
+.route-info span {
+  color: #dfeaff;
+}
+.route-info i {
+  background: currentColor;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+}
+.route-info.waiting,
+.error.connecting {
+  color: #ffdb75;
+}
+.live-count {
+  display: block;
+  padding: 5px 0 8px;
+}
+dialog .error:not([hidden]) {
+  padding: 11px 12px;
+  background: #0f2348;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 540px) {
+  .number {
+    font-size: 23px;
+    letter-spacing: 2px;
+    padding: 3px 7px;
+  }
+  .route-info {
+    font-size: 14px;
+  }
+}

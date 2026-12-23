@@ -19,7 +19,14 @@ if (r) {
 }
 function connect(m) {
   const ws = socket({ session: token(), last: instant, serial: 0 })
-  enter(ws, m)
+  // A join acknowledgement can be lost after the teacher allocated a seat.
+  // Bind the retry to the original ticket, never to a display name alone.
+  const joining=m.op==='join' && r && m.code===r.code &&
+    typeof m.ticket==='string' && /^[a-f0-9-]{36}$/.test(m.ticket)
+  const seat=joining && r.teams.flatMap(t=>t.seats).find(s=>s.ticket===m.ticket && s.key)
+  if(seat)attach(ws,r,seat.key)
+  else enter(ws,m)
+  if(joining && ws.r)locate(ws.r,ws.key).s.ticket=m.ticket
   if (ws.r) r = ws.r
   return ws
 }

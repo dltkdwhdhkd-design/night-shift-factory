@@ -62,6 +62,29 @@ function toast(s) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), 3000)
 }
+modal.addEventListener('close', () => {
+  if (!modal.open && !state) ws?.cancelPending?.()
+})
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && ws?.readyState === 3) location.reload()
+})
+function connectionMessage(message, failed = false) {
+  if (!modal.open) {
+    toast(message)
+    if (!failed && state && !state.teacher) {
+      clearTimeout(toastTimer)
+      $('toast').dataset.reconnect = '1'
+    }
+    return
+  }
+  const el = modal.querySelector('.error')
+  if (!el) return
+  clearTimeout(toastTimer)
+  el.hidden = false
+  el.classList.toggle('connecting', !failed)
+  el.textContent = message
+  el.scrollIntoView({ block: 'nearest' })
+}
 function show(title, html) {
   release()
   modal.innerHTML =
@@ -177,9 +200,10 @@ let afterLesson = null,
   joinDraft = null
 function startLesson() {
   if (state) return
+  ws?.cancelPending?.()
   if (modal.open && $('code') && $('nick')) {
     joinDraft = { code: $('code').value, nick: $('nick').value }
-  } else if (!joinDraft && /^#join=\d{4}$/.test(location.hash)) {
+  } else if (!joinDraft && /^#join=\d{4}(?:\d{2})?$/.test(location.hash)) {
     joinDraft = { code: location.hash.slice(6), nick: '' }
   }
   hoverId = ''
@@ -465,7 +489,7 @@ function join() {
     $('code').value = joinDraft.code
     $('nick').value = joinDraft.nick
   }
-  if ($('code').value.length === 4) $('nick').focus()
+  if ([4, 6].includes($('code').value.length)) $('nick').focus()
   else $('code').focus()
 }
 function lookup() {
@@ -511,7 +535,7 @@ function connect() {
   ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/play')
   ws.onopen = () => {
     $('net').textContent = '● 서버 연결됨'
-    const inviteCode = location.hash.match(/^#join=(\d{4})$/)?.[1]
+    const inviteCode = location.hash.match(/^#join=(\d{4}(?:\d{2})?)$/)?.[1]
     if (sessionStorage.shift) restore()
     else if (inviteCode) {
       join()
@@ -533,7 +557,18 @@ function connect() {
   }
   ws.onmessage = (e) => {
     let m = JSON.parse(e.data)
+    if (m.notice) return connectionMessage(m.notice)
+    if (
+      (m.auth || m.choices || m.phase) &&
+      !modal.open &&
+      $('toast').dataset.reconnect
+    ) {
+      $('toast').hidden = true
+      delete $('toast').dataset.reconnect
+    }
+    if (m.choices && modal.open) modal.querySelector('.error').hidden = true
     if (m.error) {
+      if (modal.open) return connectionMessage(m.error, true)
       if (sessionStorage.shift && /복귀 권한|방 번호/.test(m.error)) clearRoom()
       return toast(m.error)
     }
@@ -716,8 +751,62 @@ function seat(a, b) {
   lastUI = ''
   render()
 }
+function classLink() {
+  const url = new URL(location.pathname, location.origin)
+  const script = document.querySelector('script[src*="link.js"]')
+  if (script)
+    url.searchParams.set(
+      'class',
+      new URL(script.src).searchParams.get('v') || 'latest',
+    )
+  url.hash = 'join=' + state.code
+  return url.href
+}
+function roomQR() {
+  if (!state?.teacher || typeof qrcode !== 'function') return
+  const qr = qrcode(0, 'M')
+  qr.addData(classLink())
+  qr.make()
+  show(
+    '학생 입장 QR',
+    '<div class="class-qr"><img alt="이 수업 방 입장 QR" src="' +
+      qr.createDataURL(8, 32) +
+      '"><strong>' +
+      state.code +
+      '</strong><span>카메라로 스캔하고 별명을 입력하세요.</span></div>' +
+      btn('초대 링크 복사', 'invite()', 'mint wide'),
+  )
+}
+function routeInfo(s) {
+  if (!s.teacher) {
+    if (s.viaRelay === undefined) return ''
+    return (
+      '<span class="route-info">' +
+      (s.viaRelay ? '중계 연결됨' : '직접 연결됨') +
+      '</span>'
+    )
+  }
+  const n = s.network
+  if (!n) return ''
+  const info = n.relays
+    ? '중계 ' + n.relays + '곳 연결됨'
+    : n.direct
+      ? '직접 연결만 가능 · 중계 확인 중'
+      : '연결 복구 중'
+  return (
+    '<div class="route-info' +
+    (!n.relays ? ' waiting' : '') +
+    '"><i></i>' +
+    info +
+    '<span>직접 ' +
+    (n.online - n.viaRelay) +
+    '명 · 중계 ' +
+    n.viaRelay +
+    '명</span></div>'
+  )
+}
 async function invite() {
-  const url = location.origin + location.pathname + '#join=' + state.code
+  const url = classLink()
   try {
     await navigator.clipboard.writeText(url)
     toast('초대 링크를 복사했어요')
@@ -739,8 +828,12 @@ function lobby(s) {
     '　접속 ' +
     n +
     '명</p>' +
+    routeInfo(s) +
     (s.teacher
       ? '<div class="row">' +
+        (typeof qrcode === 'function'
+          ? btn('학생 입장 QR', 'roomQR()', 'gold show-qr')
+          : '') +
         btn('초대 링크 복사', 'invite()', 'mint') +
         btn('− 모둠', "send('resize')") +
         btn('+ 모둠', "send('resize',{add:true})") +
@@ -1406,6 +1499,13 @@ function play(s) {
         ? '<b>교사 관전 · ' +
             s.code +
             '</b>' +
+            (s.network
+              ? '<small class="live-count">접속 ' +
+                s.network.online +
+                '명 · 중계 ' +
+                s.network.viaRelay +
+                '명</small>'
+              : '') +
             list
               .filter((v) => v.active)
               .map((v) =>
@@ -1432,18 +1532,22 @@ function play(s) {
   $('overlay').innerHTML =
     '<strong>' +
     (s.paused
-      ? '일시정지'
+      ? s.network?.autoPaused
+        ? '연결 대기'
+        : '일시정지'
       : s.resume
         ? '재개 ' + sec(s.resume)
         : !g
           ? '모둠 선택'
           : sec(s.left)) +
     '</strong>' +
-    (s.recovered
-      ? '서버 복구 · 최대 5초 되돌림'
-      : p
-        ? roles[p.role] + ' · ' + help[p.role]
-        : '교사 관전') +
+    (s.network?.autoPaused
+      ? '학생 연결이 끊겨 멈췄어요. 복귀 인원을 확인하고 재개하세요.'
+      : s.recovered
+        ? '서버 복구 · 최대 5초 되돌림'
+        : p
+          ? roles[p.role] + ' · ' + help[p.role]
+          : '교사 관전') +
     '<br>' +
     s.up.map((n) => upgrades[n]).join(' / ')
   if (!g) {
@@ -1618,6 +1722,7 @@ function render() {
 }
 const active = () =>
   state?.phase === 'work' &&
+  !ws?.busy &&
   !state.teacher &&
   !state.paused &&
   !state.resume &&

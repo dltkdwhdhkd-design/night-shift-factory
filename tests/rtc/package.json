@@ -2,10 +2,13 @@
   "name": "night-shift-rtc-tests",
   "private": true,
   "scripts": {
-    "test": "node classroom.cjs"
+    "test": "node classroom.cjs && node relay.cjs",
+    "test:relay": "node relay.cjs"
   },
   "devDependencies": {
     "@roamhq/wrtc": "0.10.0",
+    "aedes": "0.51.3",
+    "mqtt": "5.18.1",
     "peer": "1.0.2",
     "ws": "8.23.4"
   }

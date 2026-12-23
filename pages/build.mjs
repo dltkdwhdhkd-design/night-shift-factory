@@ -20,6 +20,8 @@ for (const f of [
   'PEERJS-LICENSE.txt',
   'mqtt.min.js',
   'MQTT-LICENSE.txt',
+  'QRCODE-LICENSE.txt',
+  'qrcode.js',
 ])
   copyFileSync('pages/' + f, 'docs/' + f)
 write('.nojekyll', '')
@@ -38,10 +40,10 @@ const core = `const E=(()=>{${engine}})()
 function simulation(data, pin, instant) {
 const clients=new Map(),rooms=new Map(), now=()=>instant
 const token=()=>globalThis.crypto.randomUUID()
-const randomCode=()=>globalThis.crypto.getRandomValues(new Uint16Array(1))[0]%10000
+const randomCode=()=>globalThis.crypto.getRandomValues(new Uint32Array(1))[0]%1000000
 ${section(server, 'const send =', 'function save()')}
 ${section(server, 'function stop(r)', 'if (fs.existsSync')}
-${section(server, 'function closeRoom', 'function serve()').replaceAll('process.env.TEACHER_PIN', 'pin').replace('crypto.randomInt(10000)', 'randomCode()')}
+${section(server, 'function closeRoom', 'function serve()').replaceAll('process.env.TEACHER_PIN', 'pin').replace('crypto.randomInt(10000)', 'randomCode()').replace("padStart(4, '0')", "padStart(6, '0')")}
 ${read('sites/source/bridge.js')}
 }`
 write(
@@ -51,7 +53,7 @@ write(
 const html = read('index.html')
   .replace(
     '<script src="app.js">',
-    '<script src="peerjs.min.js"></script><script src="mqtt.min.js"></script><script src="link.js"></script><script src="app.js">',
+    '<script src="peerjs.min.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="link.js"></script><script src="app.js">',
   )
   .replace(
     '<button onclick="recover()">교사 키로 복구</button>',
@@ -59,6 +61,8 @@ const html = read('index.html')
   )
 
 const ui = read('app.js')
+  .replace('id="code" maxlength="4"', 'id="code" maxlength="6"')
+  .replace('네 자리 코드', '여섯 자리 코드')
   .replace(
     "new WebSocket(location.origin.replace(/^http/, 'ws') + '/play')",
     'new FactoryLink()',
@@ -89,26 +93,8 @@ const ui = read('app.js')
   .replace('● 서버 연결됨', '● 플레이 준비 완료')
   .replaceAll('서버 재연결 중', '교사와 다시 연결 중')
   .replace(
-    'if (m.error) {',
-    `if (m.notice) {
-      toast(m.notice)
-      if(modal.open){clearTimeout(toastTimer);modal.querySelector('.error').style.color='#ffdc74'}
-      return
-    }
-    if (m.choices && modal.open)modal.querySelector('.error').hidden=true
-    if(m.error && modal.open){
-      const el=modal.querySelector('.error')
-      if(el)el.style.color=''
-      clearTimeout(toastTimer)
-      toast(m.error)
-      clearTimeout(toastTimer)
-      return
-    }
-    if (m.error) {`,
-  )
-  .replace(
     'sessionStorage.shift = localStorage.lastShift = JSON.stringify({',
-    'sessionStorage.shift = JSON.stringify({',
+    'sessionStorage.shift = JSON.stringify({owner:m.owner,',
   )
   .replace(
     'let saved = sessionStorage.shift || localStorage.lastShift',
@@ -133,7 +119,7 @@ const ui = read('app.js')
   .replace(
     'function connect() {',
     `function connectionInfo(){
- show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 직접 연결이 지연되면 자동으로 암호화된 중계 연결을 시도합니다.</p><p>연결을 시작할 때 PeerJS를 사용합니다. 중계에는 EMQX와 HiveMQ의 공개 MQTT 서비스를 사용합니다. 실명은 사용하지 마세요. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
+ show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 직접 연결과 암호화된 중계 경로를 확인하고 교사가 응답한 경로로 입장합니다. 교사가 방 전용 QR을 띄우면 방 번호를 입력할 필요가 없습니다.</p><p>직접 연결에는 PeerJS를 사용합니다. 중계에는 EMQX와 HiveMQ의 공개 MQTT 서비스를 사용합니다. 실명은 사용하지 마세요. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
 }
 function connect() {`,
   )

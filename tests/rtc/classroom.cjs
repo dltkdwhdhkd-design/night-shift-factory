@@ -58,7 +58,7 @@ async function test() {
   h.act('create', { n: 8, rotate: true })
   await until(() => h.state?.teacher)
   const code = h.state.code
-  assert.match(code, /^\d{4}$/)
+  assert.match(code, /^\d{6}$/)
   console.log('Host connected')
   let list = Array.from({ length: 32 }, () => init())
   for (let [i, p] of list.entries())

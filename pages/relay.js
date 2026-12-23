@@ -52,6 +52,20 @@ class RelayChannel {
   send(msg) {
     if (!this.open) return
     const topic = this.bus.teacher ? this.down : this.up
+    const final = !!(msg.closed || msg.replaced)
+    const reliable =
+      final ||
+      !!(msg.auth || msg.error || msg.choices) ||
+      [
+        'join',
+        'lookup',
+        'restore',
+        'ready',
+        'go',
+        'use',
+        'vote',
+        'leave',
+      ].includes(msg.op)
     const data = utf8.encode(JSON.stringify([++this.sent, msg]))
     this.out = this.out
       .then(async () => {
@@ -65,7 +79,12 @@ class RelayChannel {
         const bytes = new Uint8Array(12 + cipher.byteLength)
         bytes.set(iv)
         bytes.set(new Uint8Array(cipher), 12)
-        this.bus.publish(topic, bytes)
+        this.bus.publish(topic, bytes, reliable)
+        // Repeat the exact final packet while the host drains its socket.
+        // The receiver deduplicates by sequence and stops on the first copy.
+        if (final)
+          for (const ms of [400, 1100])
+            setTimeout(() => this.bus.publish(topic, bytes, true), ms)
       })
       .catch(() => this.close())
   }
@@ -92,7 +111,7 @@ class RelayChannel {
   }
 }
 class RelayBus {
-  constructor(url, code, teacher, accept) {
+  constructor(url, code, teacher, accept, onReady) {
     this.root = 'nsfactory/v2/' + code
     this.teacher = teacher
     this.channels = new Map()
@@ -101,12 +120,21 @@ class RelayBus {
     this.id = ID()
     this.hello = this.root + '/hello'
     this.answer = this.root + '/reply/' + this.id
+    const check = this.root + '/check/' + this.id
+    // A broker is usable only after an authenticated TLS subscription can
+    // both send and receive. The check contains no room or player data.
+    const probe = () => {
+      if (this.stopped || !this.client.connected) return
+      if (this.probe) this.ready = false
+      this.probe = ID()
+      this.publish(check, this.probe)
+    }
     this.client = mqtt.connect(url, {
       clientId: 'ns' + this.id.slice(0, 20),
       clean: true,
       connectTimeout: 6000,
       keepalive: 20,
-      reconnectPeriod: teacher ? 3500 : 0,
+      reconnectPeriod: teacher ? 2500 : 1800,
       resubscribe: false,
       queueQoSZero: false,
     })
@@ -114,24 +142,31 @@ class RelayBus {
     client.on('error', () => {})
     client.on('close', () => {
       this.ready = false
+      clearInterval(this.repeat)
       for (const ch of this.channels.values()) ch.close()
     })
     client.on('connect', () => {
       const topics = teacher
-        ? [this.hello, this.root + '/up/+']
+        ? [this.hello, this.root + '/up/+', check]
         : [this.answer, this.root + '/down/' + this.id]
-      client.subscribe(topics, async (error, granted) => {
+      client.subscribe(topics, { qos: 1 }, async (error, granted) => {
         if (error || this.stopped || granted?.some((v) => v.qos === 128)) return
-        this.ready = true
-        if (!teacher) {
-          this.pair = await exchange()
+        if (teacher) {
+          clearInterval(this.repeat)
+          this.repeat = setInterval(probe, 2000)
+          probe()
+        } else {
+          const pair = await exchange()
+          if (this.stopped || !client.connected) return
+          this.pair = pair
+          this.ready = true
           const greet = () =>
             this.publish(
               this.hello,
               JSON.stringify({ id: this.id, pub: this.pair.pub }),
             )
           clearInterval(this.repeat)
-          this.repeat = setInterval(greet, 2000)
+          this.repeat = setInterval(greet, 1400)
           greet()
         }
       })
@@ -143,14 +178,22 @@ class RelayBus {
         bytes.length > (teacher ? 2800 : 65536)
       )
         return
+      if (teacher && topic === check && decode.decode(bytes) === this.probe) {
+        clearInterval(this.repeat)
+        this.probe = null
+        this.ready = true
+        this.repeat = setInterval(probe, 15000)
+        onReady?.()
+        return
+      }
       if (topic === this.hello || topic === this.answer) {
         this.handshake(bytes).catch(() => {})
       } else this.channels.get(topic.split('/').at(-1))?.read(topic, bytes)
     })
   }
-  publish(topic, bytes) {
+  publish(topic, bytes, reliable = false) {
     if (!this.stopped && this.client.connected)
-      this.client.publish(topic, bytes)
+      this.client.publish(topic, bytes, { qos: reliable ? 1 : 0 })
   }
   async handshake(bytes) {
     if (bytes.length > 512) return
@@ -169,13 +212,13 @@ class RelayBus {
         this.publish(this.root + '/reply/' + id, old.reply)
       return
     }
-    if (this.pending.size + this.channels.size >= 48) return
+    if (this.pending.size + this.channels.size >= 128) return
     this.pending.add(id)
     try {
       const pair = this.teacher ? await exchange() : this.pair
       const key = await pair.derive(pub)
       if (this.stopped || !this.ready) return
-      clearInterval(this.repeat)
+      if (!this.teacher) clearInterval(this.repeat)
       const ch = new RelayChannel(this, id, key)
       this.accept(ch)
       if (this.teacher && ch.open) {
@@ -187,6 +230,7 @@ class RelayBus {
     }
   }
   stop() {
+    if (this.stopped) return
     this.stopped = true
     clearInterval(this.repeat)
     for (const ch of this.channels.values()) ch.close()

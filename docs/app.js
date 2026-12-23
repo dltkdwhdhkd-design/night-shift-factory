@@ -62,6 +62,29 @@ function toast(s) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), 3000)
 }
+modal.addEventListener('close', () => {
+  if (!modal.open && !state) ws?.cancelPending?.()
+})
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && ws?.readyState === 3) location.reload()
+})
+function connectionMessage(message, failed = false) {
+  if (!modal.open) {
+    toast(message)
+    if (!failed && state && !state.teacher) {
+      clearTimeout(toastTimer)
+      $('toast').dataset.reconnect = '1'
+    }
+    return
+  }
+  const el = modal.querySelector('.error')
+  if (!el) return
+  clearTimeout(toastTimer)
+  el.hidden = false
+  el.classList.toggle('connecting', !failed)
+  el.textContent = message
+  el.scrollIntoView({ block: 'nearest' })
+}
 function show(title, html) {
   release()
   modal.innerHTML =
@@ -177,9 +200,10 @@ let afterLesson = null,
   joinDraft = null
 function startLesson() {
   if (state) return
+  ws?.cancelPending?.()
   if (modal.open && $('code') && $('nick')) {
     joinDraft = { code: $('code').value, nick: $('nick').value }
-  } else if (!joinDraft && /^#join=\d{4}$/.test(location.hash)) {
+  } else if (!joinDraft && /^#join=\d{4}(?:\d{2})?$/.test(location.hash)) {
     joinDraft = { code: location.hash.slice(6), nick: '' }
   }
   hoverId = ''
@@ -455,7 +479,7 @@ function make() {
 function join() {
   show(
     '출근하기',
-    '<form onsubmit="event.preventDefault();enter()"><label>방 번호<input id="code" maxlength="4" inputmode="numeric" placeholder="네 자리 코드" required></label><label>별명 <small>실명 대신 별명을 사용하세요</small><input id="nick" maxlength="8" placeholder="한글·영문·숫자 2~8자" required></label><button class="gold wide">빈자리 찾기 →</button></form>' +
+    '<form onsubmit="event.preventDefault();enter()"><label>방 번호<input id="code" maxlength="6" inputmode="numeric" placeholder="여섯 자리 코드" required></label><label>별명 <small>실명 대신 별명을 사용하세요</small><input id="nick" maxlength="8" placeholder="한글·영문·숫자 2~8자" required></label><button class="gold wide">빈자리 찾기 →</button></form>' +
       btn('직접 자리 고르기', 'lookup()', 'wide') +
       '<div id="pick"></div>' +
       lessonInvite(),
@@ -464,7 +488,7 @@ function join() {
     $('code').value = joinDraft.code
     $('nick').value = joinDraft.nick
   }
-  if ($('code').value.length === 4) $('nick').focus()
+  if ([4, 6].includes($('code').value.length)) $('nick').focus()
   else $('code').focus()
 }
 function lookup() {
@@ -497,13 +521,13 @@ function clearRoom(keep = false) {
   $('room').hidden = $('play').hidden = true
 }
 function connectionInfo(){
- show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 직접 연결이 지연되면 자동으로 암호화된 중계 연결을 시도합니다.</p><p>연결을 시작할 때 PeerJS를 사용합니다. 중계에는 EMQX와 HiveMQ의 공개 MQTT 서비스를 사용합니다. 실명은 사용하지 마세요. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
+ show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 직접 연결과 암호화된 중계 경로를 확인하고 교사가 응답한 경로로 입장합니다. 교사가 방 전용 QR을 띄우면 방 번호를 입력할 필요가 없습니다.</p><p>직접 연결에는 PeerJS를 사용합니다. 중계에는 EMQX와 HiveMQ의 공개 MQTT 서비스를 사용합니다. 실명은 사용하지 마세요. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
 }
 function connect() {
   ws = new FactoryLink()
   ws.onopen = () => {
     $('net').textContent = '● 플레이 준비 완료'
-    const inviteCode = location.hash.match(/^#join=(\d{4})$/)?.[1]
+    const inviteCode = location.hash.match(/^#join=(\d{4}(?:\d{2})?)$/)?.[1]
     if (sessionStorage.shift && (!inviteCode || JSON.parse(sessionStorage.shift).code===inviteCode)) restore()
     else if (inviteCode) {
       join()
@@ -525,21 +549,18 @@ function connect() {
   }
   ws.onmessage = (e) => {
     let m = JSON.parse(e.data)
-    if (m.notice) {
-      toast(m.notice)
-      if(modal.open){clearTimeout(toastTimer);modal.querySelector('.error').style.color='#ffdc74'}
-      return
+    if (m.notice) return connectionMessage(m.notice)
+    if (
+      (m.auth || m.choices || m.phase) &&
+      !modal.open &&
+      $('toast').dataset.reconnect
+    ) {
+      $('toast').hidden = true
+      delete $('toast').dataset.reconnect
     }
-    if (m.choices && modal.open)modal.querySelector('.error').hidden=true
-    if(m.error && modal.open){
-      const el=modal.querySelector('.error')
-      if(el)el.style.color=''
-      clearTimeout(toastTimer)
-      toast(m.error)
-      clearTimeout(toastTimer)
-      return
-    }
+    if (m.choices && modal.open) modal.querySelector('.error').hidden = true
     if (m.error) {
+      if (modal.open) return connectionMessage(m.error, true)
       if (sessionStorage.shift && /복귀 권한|방 번호/.test(m.error)) clearRoom()
       return toast(m.error)
     }
@@ -577,7 +598,7 @@ function connect() {
     if (m.auth) { if(m.student)localStorage.setItem('ns-student',JSON.stringify({key:m.auth,code:m.code}))
       if (location.hash.startsWith('#join='))
         history.replaceState(null, '', location.pathname)
-      sessionStorage.shift = JSON.stringify({
+      sessionStorage.shift = JSON.stringify({owner:m.owner,
         key: m.auth,
         code: m.code,
       })
@@ -710,8 +731,62 @@ function seat(a, b) {
   lastUI = ''
   render()
 }
+function classLink() {
+  const url = new URL(location.pathname, location.origin)
+  const script = document.querySelector('script[src*="link.js"]')
+  if (script)
+    url.searchParams.set(
+      'class',
+      new URL(script.src).searchParams.get('v') || 'latest',
+    )
+  url.hash = 'join=' + state.code
+  return url.href
+}
+function roomQR() {
+  if (!state?.teacher || typeof qrcode !== 'function') return
+  const qr = qrcode(0, 'M')
+  qr.addData(classLink())
+  qr.make()
+  show(
+    '학생 입장 QR',
+    '<div class="class-qr"><img alt="이 수업 방 입장 QR" src="' +
+      qr.createDataURL(8, 32) +
+      '"><strong>' +
+      state.code +
+      '</strong><span>카메라로 스캔하고 별명을 입력하세요.</span></div>' +
+      btn('초대 링크 복사', 'invite()', 'mint wide'),
+  )
+}
+function routeInfo(s) {
+  if (!s.teacher) {
+    if (s.viaRelay === undefined) return ''
+    return (
+      '<span class="route-info">' +
+      (s.viaRelay ? '중계 연결됨' : '직접 연결됨') +
+      '</span>'
+    )
+  }
+  const n = s.network
+  if (!n) return ''
+  const info = n.relays
+    ? '중계 ' + n.relays + '곳 연결됨'
+    : n.direct
+      ? '직접 연결만 가능 · 중계 확인 중'
+      : '연결 복구 중'
+  return (
+    '<div class="route-info' +
+    (!n.relays ? ' waiting' : '') +
+    '"><i></i>' +
+    info +
+    '<span>직접 ' +
+    (n.online - n.viaRelay) +
+    '명 · 중계 ' +
+    n.viaRelay +
+    '명</span></div>'
+  )
+}
 async function invite() {
-  const url = location.origin + location.pathname + '#join=' + state.code
+  const url = classLink()
   try {
     await navigator.clipboard.writeText(url)
     toast('초대 링크를 복사했어요')
@@ -733,8 +808,12 @@ function lobby(s) {
     '　접속 ' +
     n +
     '명</p>' +
+    routeInfo(s) +
     (s.teacher
       ? '<div class="row">' +
+        (typeof qrcode === 'function'
+          ? btn('학생 입장 QR', 'roomQR()', 'gold show-qr')
+          : '') +
         btn('초대 링크 복사', 'invite()', 'mint') +
         btn('− 모둠', "send('resize')") +
         btn('+ 모둠', "send('resize',{add:true})") +
@@ -1400,6 +1479,13 @@ function play(s) {
         ? '<b>교사 관전 · ' +
             s.code +
             '</b>' +
+            (s.network
+              ? '<small class="live-count">접속 ' +
+                s.network.online +
+                '명 · 중계 ' +
+                s.network.viaRelay +
+                '명</small>'
+              : '') +
             list
               .filter((v) => v.active)
               .map((v) =>
@@ -1426,18 +1512,22 @@ function play(s) {
   $('overlay').innerHTML =
     '<strong>' +
     (s.paused
-      ? '일시정지'
+      ? s.network?.autoPaused
+        ? '연결 대기'
+        : '일시정지'
       : s.resume
         ? '재개 ' + sec(s.resume)
         : !g
           ? '모둠 선택'
           : sec(s.left)) +
     '</strong>' +
-    (s.recovered
-      ? '서버 복구 · 최대 5초 되돌림'
-      : p
-        ? roles[p.role] + ' · ' + help[p.role]
-        : '교사 관전') +
+    (s.network?.autoPaused
+      ? '학생 연결이 끊겨 멈췄어요. 복귀 인원을 확인하고 재개하세요.'
+      : s.recovered
+        ? '서버 복구 · 최대 5초 되돌림'
+        : p
+          ? roles[p.role] + ' · ' + help[p.role]
+          : '교사 관전') +
     '<br>' +
     s.up.map((n) => upgrades[n]).join(' / ')
   if (!g) {
@@ -1612,6 +1702,7 @@ function render() {
 }
 const active = () =>
   state?.phase === 'work' &&
+  !ws?.busy &&
   !state.teacher &&
   !state.paused &&
   !state.resume &&

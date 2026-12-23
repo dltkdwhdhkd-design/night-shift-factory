@@ -61,6 +61,9 @@ return class FactoryLink {
     clearTimeout(this.deadline)
     clearTimeout(this.retry)
     clearTimeout(this.fallback)
+    clearInterval(this.resend)
+    this.hadStudents = false
+    this.autoPaused = false
     for (const bus of this.buses || []) bus.stop()
     this.buses = null
     this.peer?.destroy()
@@ -74,6 +77,9 @@ return class FactoryLink {
     this.studentKey = undefined
     this.teacher = false
     this.pending = null
+  }
+  cancelPending() {
+    if (!this.host && !this.joined) this.teardown()
   }
   stop() {
     this.readyState = 3
@@ -103,10 +109,12 @@ return class FactoryLink {
     if (this.host?.r) {
       this.game.until(time())
       this.game.run(this.host, { serial: ++this.serial, ops: [m] })
+      if (['resume', 'start', 'again', 'end'].includes(m.op))
+        this.autoPaused = false
       this.flush()
       return
     }
-    if (this.channel?.open && (this.joined || this.code === m.code)) {
+    if (this.channel?.open && this.joined) {
       this.channel.send(m)
       return
     }
@@ -124,8 +132,14 @@ return class FactoryLink {
     } else if (m.op === 'restore' && m.code === 'local')
       this.message({ closed: true })
     else if (['join', 'lookup', 'restore'].includes(m.op)) {
-      if (!/^\d{4}$/.test(m.code))
-        return this.message({ error: '방 번호 네 자리를 확인하세요.' })
+      if (!/^\d{4}(?:\d{2})?$/.test(m.code))
+        return this.message({
+          error: '방 번호를 확인하세요. 새 방은 여섯 자리입니다.',
+        })
+      if (m.op === 'join') m.ticket = ID()
+      if (this.channel?.open && this.code === m.code && m.op !== 'restore') {
+        return this.requestSeat(m)
+      }
       if (m.op === 'restore') {
         let saved
         try {
@@ -135,14 +149,14 @@ return class FactoryLink {
           this.teardown()
           return this.startHost(m, saved)
         }
+        if (m.owner)
+          return this.fail('교사 탭의 저장 기록을 찾지 못했습니다.', true)
       }
       this.teardown()
       this.connectStudent(m)
     }
   }
   startHost(m, saved, attempt = 0) {
-    if (typeof Peer === 'undefined')
-      return this.fail('연결 모듈을 다시 불러오려면 새로고침하세요.')
     const t = time()
     if (saved) {
       saved.room.time = t
@@ -150,85 +164,99 @@ return class FactoryLink {
       saved.room.resume = 0
     }
     const game = simulation(saved, null, t)
-    if (saved) for (let seat of [...game.clients.values()]) game.detach(seat)
+    if (saved) for (const seat of [...game.clients.values()]) game.detach(seat)
     const host = game.connect(m)
     if (!host.r) return this.fail('방 복구에 실패했습니다.', true)
-    this.busy = true
     const epoch = ++this.epoch
-    const peer = (this.peer = new Peer(prefix + host.r.code, rtcOptions))
-    if (!attempt)
-      this.notify(
-        saved
-          ? '수업 방을 복구하는 중입니다.'
-          : '수업 방 번호를 발급하고 있어요.',
-      )
-    this.deadline = setTimeout(() => {
-      if (epoch === this.epoch) this.fail(offline, !!saved)
-    }, 16000)
-    peer.on('open', () => {
-      if (epoch !== this.epoch || this.host) return
+    const current = () => epoch === this.epoch
+    this.busy = true
+    this.buses = []
+    this.notify(
+      saved
+        ? '같은 방과 자리를 복구하고 있어요…'
+        : '직접 연결과 중계 서버 두 곳을 확인하고 있어요…',
+    )
+    // A verified broker is enough to open a room even if the PeerJS
+    // directory is unreachable. Never allocate seats on a half-open route.
+    const activate = () => {
+      if (!current() || this.host) return
       clearTimeout(this.deadline)
       this.busy = false
       this.teacher = true
       this.game = game
       this.host = host
-      this.buses = []
-      if (typeof mqtt !== 'undefined')
-        for (const url of gateways) {
-          try {
-            this.buses.push(
-              new RelayBus(url, host.r.code, true, (conn) => {
-                if (
-                  epoch !== this.epoch ||
-                  !this.host?.r ||
-                  this.links.size >= 96
-                )
-                  return conn.close()
-                this.accept(conn)
-              }),
-            )
-          } catch {}
-        }
       host.r.time = time()
-      host.r.paused =
-        (saved && ['work', 'vote', 'count'].includes(host.r.phase)) || false
       this.flush()
       this.backup()
-    })
-    peer.on('connection', (conn) => {
-      if (epoch !== this.epoch || !this.host || this.links.size >= 96) {
-        conn.close()
-        return
-      }
+    }
+    const accept = (conn) => {
+      if (!current() || !host.r || this.links.size >= 144) return conn.close()
+      activate()
       this.accept(conn)
-    })
-    peer.on('error', (err) => {
-      if (epoch !== this.epoch) return
-      if (this.host) {
-        if (err.type === 'network')
-          this.notify('신호 서버 재연결 중 · 기존 연결은 계속됩니다.')
-        return
-      }
-      if (err.type === 'unavailable-id' && attempt < 5) {
-        this.teardown()
-        this.busy = true
-        this.retry = setTimeout(
-          () => this.startHost(m, saved, attempt + 1),
-          saved ? 1100 : 120,
-        )
-      } else
+    }
+    this.deadline = setTimeout(() => {
+      if (current() && !this.host)
         this.fail(
-          '수업 방을 열지 못했습니다. PeerJS 연결을 확인하고 다시 시도하세요.',
+          '수업 방을 열 수 없어요. 네트워크를 확인하고 다시 시도하세요.',
           !!saved,
         )
-    })
-    peer.on('disconnected', () => {
-      if (epoch !== this.epoch || peer.destroyed || !this.host) return
-      this.retry = setTimeout(() => {
-        if (this.peer === peer && peer.disconnected && !peer.destroyed)
-          peer.reconnect()
-      }, 1800)
-    })
+    }, 14000)
+    if (typeof mqtt !== 'undefined') {
+      for (const url of gateways) {
+        try {
+          this.buses.push(
+            new RelayBus(url, host.r.code, true, accept, activate),
+          )
+        } catch {}
+      }
+    }
+    if (typeof Peer === 'undefined') return
+    const directory = () => {
+      if (!current()) return
+      let peer
+      try {
+        peer = this.peer = new Peer(prefix + host.r.code, rtcOptions)
+      } catch {
+        return
+      }
+      const active = () => current() && peer === this.peer
+      peer.on('open', () => {
+        if (active()) activate()
+      })
+      peer.on('connection', (conn) => (active() ? accept(conn) : conn.close()))
+      peer.on('error', (err) => {
+        if (!active()) return
+        if (
+          err.type === 'unavailable-id' &&
+          !saved &&
+          !this.host &&
+          attempt < 4
+        ) {
+          this.teardown()
+          this.startHost(m, null, attempt + 1)
+          return
+        }
+        if (peer.destroyed || peer.disconnected) retry()
+      })
+      function retry() {
+        if (!active()) return
+        clearTimeout(link.retry)
+        link.retry = setTimeout(() => {
+          if (!active()) return
+          if (peer.destroyed) return directory()
+          if (peer.disconnected) {
+            try {
+              peer.reconnect()
+            } catch {
+              retry()
+            }
+          }
+        }, 2500)
+      }
+      peer.on('disconnected', retry)
+    }
+    const link = this
+    directory()
   }
   accept(conn) {
     const client = { last: time(), rate: 0, window: time(), serial: 0 }
@@ -262,64 +290,133 @@ return class FactoryLink {
         )
           return drop()
         const seat = this.game.connect(m)
-        if (seat.r) client.ws = seat
-        else client.lookup = true
+        if (seat.r) {
+          client.ws = seat
+          client.ticket = m.ticket
+          this.hadStudents = true
+          this.backup()
+        } else client.lookup = true
         for (const msg of seat.messages.splice(0)) conn.send(msg)
         if (seat.r) conn.send(this.game.output(seat).messages.at(-1))
       } else if (client.ws.r) {
+        // A lost acknowledgement is retried on the same channel. Never
+        // execute an input twice or create another seat for a retry.
+        if (m.op === 'join' || m.op === 'restore') {
+          if (
+            (m.op === 'restore' && m.key === client.ws.key) ||
+            (m.op === 'join' && client.ticket && m.ticket === client.ticket)
+          ) {
+            conn.send({ auth: client.ws.key, code: client.ws.r.code })
+            conn.send(this.game.output(client.ws).messages.at(-1))
+          }
+          return
+        }
         this.game.until(t)
         this.game.run(client.ws, { serial: ++client.serial, ops: [m] })
         if (!client.ws.r) {
           for (const msg of client.ws.messages.splice(0)) conn.send(msg)
-          setTimeout(drop, 200)
+          setTimeout(drop, conn.relay ? 2200 : 200)
         }
       }
     })
   }
+  // Reuse the original join ticket if the first seat confirmation was lost.
+  requestSeat(m) {
+    this.busy = true
+    this.pending = m
+    this.notify(
+      m.op === 'restore'
+        ? '기존 자리를 확인하고 있어요…'
+        : '교사에게 입장을 요청했어요…',
+    )
+    clearTimeout(this.deadline)
+    this.deadline = setTimeout(this.lost, 6500)
+    clearInterval(this.resend)
+    this.resend = setInterval(() => {
+      if (this.busy && this.channel?.open) this.channel.send(m)
+    }, 1600)
+    this.channel.send(m)
+  }
   connectStudent(m, attempt = 0) {
     const epoch = ++this.epoch
+    const current = () => epoch === this.epoch
     this.busy = true
     this.code = m.code
-    if (!attempt) this.notify('방 번호를 확인하고 있어요…')
+    this.pending = m
+    this.buses = []
+    if (!attempt)
+      this.notify(
+        m.op === 'restore'
+          ? '자리에 다시 연결하고 있어요…'
+          : '교사와 연결할 수 있는 경로를 찾고 있어요…',
+      )
     const lost = () => {
-      if (epoch !== this.epoch) return
-      const key = this.studentKey
-      const resume = this.joined || m.op === 'restore'
-      const next = this.joined ? 0 : attempt + 1
+      if (!current()) return
+      const joined = this.joined,
+        key = this.studentKey
+      const request = joined
+        ? { op: 'restore', key, code: m.code }
+        : this.pending
+      const resume = request.op === 'restore'
+      const next = joined ? 0 : attempt + 1
       this.teardown()
-      if (resume && next < 4) {
+      if (next < (resume ? 4 : 2)) {
         this.busy = true
-        this.notify('교사와 재연결 중입니다.')
-        this.retry = setTimeout(
-          () =>
-            this.connectStudent(
-              { op: 'restore', key: key || m.key, code: m.code },
-              next,
-            ),
-          900 + next * 400,
+        this.notify(
+          resume
+            ? '연결이 끊겨 기존 자리로 돌아가고 있어요…'
+            : '교사 응답을 기다리는 중입니다. 한 번 더 연결할게요.',
         )
-      } else this.fail(offline, resume)
+        this.retry = setTimeout(
+          () => this.connectStudent(request, next),
+          400 + next * 250 + Math.random() * 450,
+        )
+      } else
+        this.fail(
+          resume
+            ? '교사 응답이 없어요. 교사가 같은 방을 복구하면 자리 복귀를 눌러 주세요.'
+            : offline,
+          resume,
+        )
     }
     this.lost = lost
-    const choose = (conn) => {
-      if (epoch !== this.epoch || this.channel) {
-        conn.close()
-        return
+    this.deadline = setTimeout(lost, attempt ? 11000 : 9000)
+    // Probe with a read-only lookup first. A WebSocket open or public-key
+    // response alone does not mean commands can reach the teacher.
+    const probe = (conn) => {
+      if (!current() || this.channel) return conn.close()
+      const dropped = () => {
+        if (this.channel === conn) lost()
       }
-      this.channel = conn
-      clearTimeout(this.fallback)
-      for (const bus of this.buses || []) if (bus !== conn.bus) bus.stop()
-      if (conn.relay) this.peer?.destroy()
-      conn.on('close', lost)
-      conn.on('error', lost)
+      conn.on('close', dropped)
+      conn.on('error', dropped)
       conn.on('data', (msg) => {
-        if (epoch !== this.epoch || !msg) return
-        if (!validMessage(msg, this.code))
-          return this.fail('수업 방의 응답이 올바르지 않습니다.', true)
+        if (!current() || !msg || (this.channel && this.channel !== conn))
+          return
+        if (!validMessage(msg, this.code)) {
+          if (this.channel === conn)
+            this.fail('수업 방의 응답이 올바르지 않습니다.', true)
+          else conn.close()
+          return
+        }
+        if (!this.channel) {
+          if (!Array.isArray(msg.choices)) return
+          this.channel = conn
+          clearTimeout(this.fallback)
+          for (const bus of this.buses) if (bus !== conn.bus) bus.stop()
+          if (conn.relay) this.peer?.destroy()
+          this.lastRx = time()
+          if (m.op !== 'lookup') return this.requestSeat(m)
+        }
         this.lastRx = time()
         if (msg.phase && !this.joined) return
-        if (msg.phase || msg.error || (msg.choices && m.op === 'lookup')) {
+        if (
+          msg.phase ||
+          msg.error ||
+          (msg.choices && this.pending.op === 'lookup')
+        ) {
           clearTimeout(this.deadline)
+          clearInterval(this.resend)
           this.busy = false
         }
         if (msg.closed || msg.replaced) {
@@ -328,40 +425,50 @@ return class FactoryLink {
           return
         }
         if (msg.auth) {
+          if (this.joined) return
           this.studentKey = msg.auth
           this.joined = true
           msg.student = true
         }
+        if (msg.choices && this.pending.op !== 'lookup') return
+        if (msg.phase) msg.viaRelay = !!conn.relay
         this.message(msg)
       })
-      this.notify('교사에게 입장을 요청했어요…')
-      conn.send(m)
+      const lookup = () => {
+        if (!current() || this.channel || !conn.open) return
+        conn.send({ op: 'lookup', code: m.code })
+        setTimeout(lookup, 1600)
+      }
+      lookup()
     }
     const relay = () => {
-      if (epoch !== this.epoch || this.channel || this.buses) return
-      this.notify('직접 연결이 지연돼 중계 서버로 연결 중입니다…')
-      this.buses = []
-      if (typeof mqtt !== 'undefined')
-        for (const url of gateways) {
-          try {
-            this.buses.push(new RelayBus(url, m.code, false, choose))
-          } catch {}
-        }
+      if (
+        !current() ||
+        this.channel ||
+        this.buses.length ||
+        typeof mqtt === 'undefined'
+      )
+        return
+      this.notify('두 중계 서버를 통해 교사 응답을 확인하고 있어요…')
+      for (const url of gateways) {
+        try {
+          this.buses.push(new RelayBus(url, m.code, false, probe))
+        } catch {}
+      }
     }
-    this.deadline = setTimeout(lost, 19500)
-    this.fallback = setTimeout(relay, 1800)
+    this.fallback = setTimeout(relay, attempt ? 0 : 550)
     if (typeof Peer === 'undefined') return relay()
     try {
       const peer = (this.peer = new Peer('nsplayer-' + ID(), rtcOptions))
       peer.on('error', relay)
       peer.on('open', () => {
-        if (epoch !== this.epoch || this.channel) return
+        if (!current() || this.channel) return
         const conn = peer.connect(prefix + m.code, {
           serialization: 'json',
           reliable: true,
         })
         if (!conn) return relay()
-        conn.on('open', () => choose(conn))
+        conn.on('open', () => probe(conn))
         conn.on('error', relay)
         conn.on('close', relay)
       })
@@ -394,18 +501,49 @@ return class FactoryLink {
         conn.send(m)
       }
     }
-    for (const m of this.game.output(this.host).messages) this.message(m)
+    for (const m of this.game.output(this.host).messages) {
+      if (m.phase && this.teacher) {
+        const seats = [...this.links.entries()].filter(([_, v]) => v.ws?.r)
+        m.network = {
+          direct: !!this.peer?.open,
+          relays: this.buses.filter((bus) => bus.ready).length,
+          viaRelay: seats.filter(([c]) => c.relay).length,
+          online: seats.length,
+          autoPaused: this.autoPaused,
+        }
+      }
+      if (m.auth && this.teacher) m.owner = true
+      this.message(m)
+    }
     if (!this.host.r) {
       sessionStorage.removeItem(savedRoom)
-      setTimeout(() => {
-        if (this.host && !this.host.r) this.teardown()
-      }, 180)
+      setTimeout(
+        () => {
+          if (this.host && !this.host.r) this.teardown()
+        },
+        this.teacher ? 2400 : 180,
+      )
     }
   }
   tick() {
     const t = time()
     this.count++
     if (this.host?.r) {
+      const room = this.host.r
+      if (
+        this.teacher &&
+        this.hadStudents &&
+        !room.paused &&
+        ['work', 'vote', 'count'].includes(room.phase) &&
+        ![...this.links.values()].some((c) => c.ws?.r && t - c.last < 8000)
+      ) {
+        this.autoPaused = true
+        this.game.run(this.host, {
+          serial: ++this.serial,
+          ops: [{ op: 'pause' }],
+        })
+        this.backup()
+      }
       this.game.until(t)
       if (this.count % 2 === 0 || !this.teacher) this.flush()
       if (this.count % 20 === 0) {
@@ -413,15 +551,17 @@ return class FactoryLink {
         for (const [conn, client] of this.links)
           if (
             t - client.last >
-            (client.ws ? 12000 : client.lookup ? 90000 : 16000)
+            (client.ws ? 12000 : client.lookup ? 45000 : 12000)
           ) {
             if (client.ws) this.game.detach(client.ws)
             this.links.delete(conn)
             conn.close()
           }
       }
+    } else if (!this.joined && this.channel?.open && !this.busy) {
+      if (this.count % 40 === 0) this.channel.send({ op: 'alive' })
     } else if (this.joined && this.channel?.open) {
-      if (t - this.lastRx > 10000) this.lost()
+      if (t - this.lastRx > 6200) this.lost()
       else if (this.count % 30 === 0) this.channel.send({ op: 'alive' })
     }
   }
