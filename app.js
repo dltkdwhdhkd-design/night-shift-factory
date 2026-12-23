@@ -16,6 +16,9 @@ let ws,
   state,
   previous,
   since = 0,
+  blendFrom = [],
+  lastPaint = [],
+  blendMs = 100,
   seq = 0,
   retry = true,
   keys = {},
@@ -609,6 +612,19 @@ function connect() {
       if (m.mode !== 'practice') joinDraft = null
       previous = state?.a === m.a && state?.phase === m.phase ? state.g : null
       if (previous && m.g) feedback(previous, m)
+      const continuous =
+        previous &&
+        m.g &&
+        !m.resume &&
+        !m.paused &&
+        !state.paused &&
+        !state.resume &&
+        m.g.t >= previous.t &&
+        m.g.t - previous.t < 14
+      blendFrom = continuous ? lastPaint : []
+      lastPaint = []
+      if (!continuous) previous = null
+      blendMs = m.viaRelay ? 205 : m.mode === 'practice' && ws?.host ? 50 : 100
       state = m
       since = performance.now()
       render()
@@ -1509,27 +1525,28 @@ function play(s) {
         : '',
     )
   $('overlay').hidden = !s.paused && !s.resume && s.phase !== 'count' && !!g
-  $('overlay').innerHTML =
-    '<strong>' +
-    (s.paused
-      ? s.network?.autoPaused
-        ? '연결 대기'
-        : '일시정지'
-      : s.resume
-        ? '재개 ' + sec(s.resume)
-        : !g
-          ? '모둠 선택'
-          : sec(s.left)) +
-    '</strong>' +
-    (s.network?.autoPaused
-      ? '학생 연결이 끊겨 멈췄어요. 복귀 인원을 확인하고 재개하세요.'
-      : s.recovered
-        ? '서버 복구 · 최대 5초 되돌림'
-        : p
-          ? roles[p.role] + ' · ' + help[p.role]
-          : '교사 관전') +
-    '<br>' +
-    s.up.map((n) => upgrades[n]).join(' / ')
+  if (!$('overlay').hidden)
+    $('overlay').innerHTML =
+      '<strong>' +
+      (s.paused
+        ? s.network?.autoPaused
+          ? '연결 대기'
+          : '일시정지'
+        : s.resume
+          ? '재개 ' + sec(s.resume)
+          : !g
+            ? '모둠 선택'
+            : sec(s.left)) +
+      '</strong>' +
+      (s.network?.autoPaused
+        ? '학생 연결이 끊겨 멈췄어요. 복귀 인원을 확인하고 재개하세요.'
+        : s.recovered
+          ? '서버 복구 · 최대 5초 되돌림'
+          : p
+            ? roles[p.role] + ' · ' + help[p.role]
+            : '교사 관전') +
+      '<br>' +
+      s.up.map((n) => upgrades[n]).join(' / ')
   if (!g) {
     for (let id of ['orders', 'bottom', 'side']) patch(id, '')
     $('factory').getContext('2d').clearRect(0, 0, 1152, 672)
@@ -1538,7 +1555,8 @@ function play(s) {
   patch('orders', g.lines.map((l, i) => order(g, l, i)).join(''))
   for (const [i, l] of g.lines.entries()) {
     const icon = $('icon' + i)
-    if (!icon) continue
+    if (!icon || icon.paintedToy === l.toy) continue
+    icon.paintedToy = l.toy
     c = icon.getContext('2d')
     c.clearRect(0, 0, 96, 96)
     toy(l.toy, 47, 49, 1.88)
@@ -1815,16 +1833,22 @@ window.onkeyup = (e) => {
 setInterval(() => {
   if (active() && dirs.some((k) => keys[k])) move()
 }, 100)
-let lastFrame = 0
+let lastFrame = 0,
+  lastInspect = 0
 function frame(t) {
+  if (state?.teacher) ws?.pulse?.()
   if (
     !document.hidden &&
     state?.g &&
     !$('play').hidden &&
-    t - lastFrame >= (low ? 48 : 15)
+    t - lastFrame >=
+      (low ? 48 : state.teacher && state.network?.online >= 12 ? 31 : 15)
   ) {
-    draw(state.g, state.b, Math.min(1, (performance.now() - since) / 100))
-    if (!state.teacher) inspect(state.g, state.g.ps[state.b])
+    draw(state.g, state.b, Math.min(1, (performance.now() - since) / blendMs))
+    if (!state.teacher && t - lastInspect >= 65) {
+      inspect(state.g, state.g.ps[state.b])
+      lastInspect = t
+    }
     lastFrame = t
   }
   requestAnimationFrame(frame)
