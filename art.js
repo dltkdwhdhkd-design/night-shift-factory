@@ -580,15 +580,17 @@ function fan(x, y, k, angle) {
     dot(0, 0, 5, '#ebfbff', 2)
   })
 }
-function machine(id, x, y, g, active) {
+function machine(
+  id,
+  x,
+  y,
+  g,
+  active,
+  tick = displayTick(g, performance.now()),
+) {
   let l = g.lines[Number(id.endsWith('_B'))],
     col = id.endsWith('_A') ? mint : blue,
-    t =
-      (g.t +
-        (state.paused || low
-          ? 0
-          : Math.min(6, (performance.now() - since) / 50))) /
-      20
+    t = low ? 0 : tick / 20
   let work = g.ps.find((p) => p.job?.id === id),
     ratio = work ? 1 - work.job.left / work.job.total : 0
   local(x, y, 1, () => {
@@ -685,7 +687,7 @@ function machine(id, x, y, g, active) {
         g.log[0]?.[1].includes('출고') &&
         g.t - g.log[0][0] < 24
       ) {
-        let delta = (g.t - g.log[0][0]) / 24
+        let delta = Math.min(1, (tick - g.log[0][0]) / 24)
         c.translate(Math.sin(delta * Math.PI) * 11, 0)
       }
       box(-31, -21, 37, 38, 4, '#f2f7f6', 3)
@@ -715,8 +717,8 @@ function machine(id, x, y, g, active) {
       for (let j of [-18, 18]) dot(j, 17, 1.7, ink)
       box(-9, 15, 18, 3, 1, ink)
     } else if (id.startsWith('PRESS')) {
-      let z =
-        l.stage === 2 ? Math.sin((l.progress * Math.PI) / 20) ** 2 * 16 : 0
+      const progress = l.stage === 2 ? lineProgress(g, l, tick) : 0
+      const z = Math.sin((progress * Math.PI) / 20) ** 2 * 16
       box(-22, -20, 91, 44, 5, '#263657', 3)
       if (l.stage === 2) {
         box(-5, -15, 58, 24, 4, grad(-15, 24, '#7a384d', '#ff8045', '#fff235'))
@@ -749,7 +751,7 @@ function machine(id, x, y, g, active) {
         toy(l.toy, 23, 3, 0.56)
         if (!low && z > 7 && !g.events.power)
           for (let j = 0; j < 8; j++) {
-            const phase = (l.progress / 10 + j * 0.34) % 1
+            const phase = (progress / 10 + j * 0.34) % 1
             const dir = j % 2 ? 1 : -1
             local(
               23 + dir * (15 + phase * 44),
@@ -835,20 +837,11 @@ function lessonSpotlight(g, mine, time) {
   const width = wide ? 120 : 79
   box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 6, ink)
   box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 4, '#ffe735')
-  if (!mine.auto && !mine.job) {
+  if (!mine.auto && !mine.job && step !== 6) {
     local(cx, y - 74 + bob, 1, () => {
       shape('M-9 -13H9V0H21L0 20L-21 0H-9Z', gold, 3)
       box(-6, -10, 12, 4, 2, '#fffacd')
     })
-  }
-  if (step === 6) {
-    tag(
-      g.lines[0].progress >= 28 ? '지금!' : '잠깐만요',
-      cx,
-      y - 112,
-      g.lines[0].progress >= 28 ? mint : 'white',
-      20,
-    )
   }
 }
 
@@ -941,7 +934,20 @@ function levelNotice(g) {
       )
   })
 }
-function factoryFloor(g, keys) {
+function factoryFloor(g, keys, tick) {
+  // A moving piston, scanner or packing bar should never invalidate the
+  // whole floor. Only redraw its footprint while the machine is in use.
+  const live = new Set()
+  for (const l of g.lines) if (l.stage === 2) live.add('PRESS_' + l.id)
+  for (const p of g.ps)
+    if (p.job && /^(GEN|SCAN|PACK_[AB])$/.test(p.job.id)) live.add(p.job.id)
+  if (
+    !low &&
+    g.ships &&
+    g.log[0]?.[1].includes('출고') &&
+    g.t - g.log[0][0] < 24
+  )
+    live.add('TRUCK')
   const key = [
     low,
     g.level,
@@ -950,20 +956,9 @@ function factoryFloor(g, keys) {
     g.nextLevel ? sec(g.nextLevel - g.t) : 0,
     Object.keys(g.events).join(','),
     ...g.lines.map((l) =>
-      [
-        l.stage,
-        l.m,
-        l.need?.length,
-        l.power,
-        l.box,
-        l.toy,
-        l.stage === 2 ? l.progress : 0,
-      ].join('/'),
+      [l.stage, l.m, l.need?.length, l.power, l.box, l.toy].join('/'),
     ),
-    ...g.ps.map((p) => (p.job ? p.job.id + p.job.left : '')),
-    g.ships && g.log[0]?.[1].includes('출고') && g.t - g.log[0][0] < 24
-      ? g.t
-      : -1,
+    ...live,
   ].join('|')
   if (key !== factoryKey) {
     if (!factoryLayer) {
@@ -1023,7 +1018,7 @@ function factoryFloor(g, keys) {
         )
         continue
       }
-      machine(id, x, y, g, active)
+      if (!live.has(id)) machine(id, x, y, g, active, tick)
       if (id.startsWith('PRESS')) {
         tag('금형 ' + l.m, x + 23, y + 40, col, 15)
       } else if (
@@ -1047,6 +1042,10 @@ function factoryFloor(g, keys) {
     factoryKey = key
   }
   c.drawImage(factoryLayer, 0, 0)
+  for (const id of live) {
+    const [x, y] = spots[id]
+    machine(id, x, y, g, true, tick)
+  }
 }
 
 // Only floor actors use this small set of poses. Menus still use vector art.
@@ -1084,7 +1083,7 @@ function workLabel(p) {
 }
 let motionTime = 0,
   lastSceneTime = 0
-function draw(g, me, frac) {
+function draw(g, me, frac, tick = displayTick(g, performance.now())) {
   c = document.getElementById('factory').getContext('2d')
   const now = performance.now()
   if (!state.paused && !state.resume)
@@ -1099,7 +1098,7 @@ function draw(g, me, frac) {
       oilW: 'oilW',
       oilE: 'oilE',
     }
-  factoryFloor(g, keys)
+  factoryFloor(g, keys, tick)
   for (let x of [217, 935]) {
     local(x, 645, 1, () => {
       gear(0, 0, 21, g.events.power ? 0 : time)
@@ -1144,7 +1143,7 @@ function draw(g, me, frac) {
     }
   }
   const [cx, cy] = spots.COOL
-  machine('COOL', cx, cy, g, false)
+  machine('COOL', cx, cy, g, false, tick)
   tag(
     g.cool ? '냉각 ' + Math.ceil(g.cool / 20) + '초' : '냉각',
     cx,
@@ -1157,7 +1156,8 @@ function draw(g, me, frac) {
       if (l.stage === 3)
         toy(
           l.toy,
-          504 + (283 * l.progress) / (state.up.includes(4) ? 24 : 40),
+          504 +
+            (283 * lineProgress(g, l, tick)) / (state.up.includes(4) ? 24 : 40),
           y,
         )
       if (l.stage === 4 || l.stage === 5) {
@@ -1171,25 +1171,11 @@ function draw(g, me, frac) {
           sparkle(368, y - 80 - z, 0.84)
           sparkle(490, y - 72 + z, 0.73)
         }
-        if (mine && l.op === me && l.hit === null && !g.events.power) {
-          const width = precisionWidth(mine),
-            pos = l.progress * 1.25
-          const hit = Math.abs(pos - 50) <= width
-          box(357, y - 55, 146, 18, 6, ink)
-          box(360, y - 52, 140, 12, 4, '#456794')
-          box(
-            430 - width * 1.4,
-            y - 52,
-            width * 2.8,
-            12,
-            2,
-            hit ? '#96ff83' : mint,
-          )
-          box(357 + pos * 1.4, y - 58, 6, 24, 2, 'white', 1)
-          if (hit && !g.lesson) tag('지금!', 430, y - 79, mint, 20)
-        } else {
-          box(370, y - 55, 117, 13, 5, ink)
-          box(373, y - 52, (111 * l.progress) / 80, 7, 3, l.hit ? mint : gold)
+        // A small status light in the machine base is for observers.
+        // The operator's interactive gauge lives below the canvas.
+        if (l.op !== me || l.hit !== null) {
+          box(389, y + 17, 84, 8, 3, ink)
+          box(391, y + 19, lineProgress(g, l, tick), 4, 2, l.hit ? mint : gold)
         }
       }
       if (l.stage === 1) {
@@ -1215,7 +1201,7 @@ function draw(g, me, frac) {
           l.box ? mint : gold,
         )
     }
-  const localMotion = !g.lesson && mine && ws?.motion?.sample(performance.now())
+  const localMotion = !g.lesson && mine && ws?.motion?.sample(now)
   let selected =
     !g.lesson && (localMotion?.pending || hoverId || mine?.auto || mine?.target)
   if (selected) {
@@ -1227,7 +1213,7 @@ function draw(g, me, frac) {
   const dest = mine && task(g, mine).id
   if (!g.lesson && dest && spots[dest] && !mine.job) {
     const [x, y] = spots[dest],
-      z = low ? 0 : Math.sin(g.t * 0.23) * 3
+      z = low ? 0 : Math.sin(tick * 0.23) * 3
     if (!low) {
       sparkle(x + 32 + z, y - 31 - z, 1.12, '#fffcd6')
       sparkle(x - 32 - z, y + 24 + z, 0.82)
@@ -1361,7 +1347,7 @@ function draw(g, me, frac) {
   if (g.lesson) lessonSpotlight(g, mine, time)
   const recent = g.log[0]
   if (recent && recent[1].includes('출고') && g.t - recent[0] < 38) {
-    let age = (g.t - recent[0]) / 38
+    let age = Math.min(1, (tick - recent[0]) / 38)
     if (!low) {
       for (let i = 0; i < 32; i++) {
         const a = i * 2.4,

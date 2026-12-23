@@ -44,7 +44,7 @@ function portrait(i) {
 }
 const help = [
   '왼쪽 판재와 기어를 차례로 집고 A 투입구를 누르세요.',
-  'A 원료와 팩이 준비되면 형 1에서 가동하고 2초 후 다시 누르세요.',
+  'A 프레스를 가동하고 아래 바늘이 초록색에 오면 누르세요.',
   '충전에서 팩을 만들고 A 전원에 연결하세요.',
   '일반 상자를 A 포장대에 놓고 제품 도착 후 포장하세요.',
 ]
@@ -189,7 +189,7 @@ const training = [
   ['A 프레스 가동하기', '가공 담당으로 바뀌었어요. 오리는 금형 1번이에요.'],
   [
     '정밀 누르기',
-    '바늘이 초록색에 오면 한 번 더 눌러요. 실전에서는 보너스 15점!',
+    '아래 바늘이 초록색에 오면 바를 눌러요. 실전에서는 보너스 15점!',
   ],
   [
     '일반 상자 가져오기',
@@ -328,7 +328,6 @@ function lessonPlay(s) {
     'watch',
     '<canvas id="detail" width="320" height="236"></canvas><div class="divider"></div><b>이번 주문</b><div class="target-toy"><img src="assets/duck.svg" alt="">A1 · 오리</div><p>판재 + 기어<br>금형 1번 · 일반 상자</p>',
   )
-  const press = step === 6 ? precisionMeter(g.lines[0], p) : ''
   const pct = p.job ? Math.round(100 * (1 - p.job.left / p.job.total)) : 0
   patch(
     'bottom',
@@ -339,13 +338,15 @@ function lessonPlay(s) {
       '</b><span>' +
       goal.help +
       '</span></div>' +
-      press +
-      '<button type="button" class="lesson-action gold" onclick="doLesson()" ' +
-      (goal.wait || !goal.id ? 'disabled' : '') +
-      '>' +
-      (goal.wait || (goal.id ? '▶ ' : '') + goal.label) +
-      (p.job ? ' ' + pct + '%' : '') +
-      '</button></div>' +
+      (step === 6
+        ? precisionMeter(g.lines[0], p)
+        : '<button type="button" class="lesson-action gold" onclick="doLesson()" ' +
+          (goal.wait || !goal.id ? 'disabled' : '') +
+          '>' +
+          (goal.wait || (goal.id ? '▶ ' : '') + goal.label) +
+          (p.job ? ' ' + pct + '%' : '') +
+          '</button>') +
+      '</div>' +
       '<div class="lesson-hint">노란 설비나 작업 버튼을 누르세요. <span>Space 키로도 진행할 수 있어요.</span></div>',
   )
 }
@@ -372,21 +373,88 @@ function lessonResult(s) {
 function precisionWidth(p) {
   return (p.role === 1 ? 15 : 10) + (state.up.includes(2) ? 5 : 0)
 }
+// Keep the needle out of the world layer. The whole instrument is a button.
+// Snapshot rendering creates it only when the operator or order changes.
 function precisionMeter(l, p) {
   const width = precisionWidth(p)
-  const pos = l.progress * 1.25
-  const hot = Math.abs(pos - 50) <= width
   return (
-    '<div class="meter' +
-    (hot ? ' sweet' : '') +
-    '" aria-label="정밀 타이밍"><i style="margin-left:' +
+    '<button type="button" id="pressControl" class="' +
+    (state.lesson ? 'lesson-action' : 'tip') +
+    '" data-line="' +
+    l.id +
+    '" onclick="' +
+    (state.lesson ? 'doLesson()' : 'action()') +
+    '"><span>' +
+    l.id +
+    ' 정밀</span>' +
+    '<span class="meter" aria-hidden="true"><i style="margin-left:' +
     (50 - width) +
     '%;width:' +
     width * 2 +
-    '%"></i><u style="left:' +
-    pos +
-    '%"></u></div>'
+    '%"></i><u></u></span><strong aria-live="polite">초록에 맞춰요</strong></button>'
   )
+}
+
+// Follow the simulation clock between snapshots. Ease small delivery jitter
+// away, never run the needle backwards or extrapolate through a lost link.
+let clockAt = 0,
+  clockTick = 0,
+  clockRate = 1
+function displayTick(g, now) {
+  if (state.paused || state.resume || state.phase !== 'work') return g.t
+  return Math.min(
+    g.t + 6,
+    clockTick + (Math.max(0, now - clockAt) * clockRate) / 50,
+  )
+}
+function syncClock(m, continuous, now) {
+  const g = m.g
+  if (!g) return
+  const shown = continuous ? displayTick(state.g, now) : g.t
+  const error = g.t - shown
+  clockTick =
+    !continuous || Math.abs(error) > 6 ? g.t : Math.max(shown, g.t - 2)
+  clockAt = now
+  // Spread a correction over the next few frames, even on a 5 Hz relay.
+  clockRate = 1 + Math.max(-0.18, Math.min(0.18, (g.t - clockTick) * 0.09))
+}
+function lineProgress(g, l, tick) {
+  if (g.events.power || (l.stage === 3 && g.events['jam' + l.id]))
+    return l.progress
+  const limit =
+    l.stage === 3
+      ? state.up.includes(4)
+        ? 24
+        : 40
+      : g.lesson && l.hit === null
+        ? 40
+        : 80
+  return Math.min(limit, Math.max(0, l.progress + tick - g.t))
+}
+function paintPrecision(g, tick) {
+  const control = $('pressControl')
+  if (!control) return
+  const l = g.lines[Number(control.dataset.line === 'B')]
+  const track = control.children[1]
+  const waiting = state.lesson && l.progress < 28
+  const frozen = state.paused || state.resume || state.phase !== 'work'
+  const pos = lineProgress(g, l, tick) * 1.25
+  const hot =
+    !waiting && !frozen && Math.abs(pos - 50) <= precisionWidth(g.ps[state.b])
+  track.lastElementChild.style.transform = 'translateX(' + pos + '%)'
+  const label = frozen
+    ? '일시정지'
+    : hot
+      ? '지금 눌러요!'
+      : pos > 50
+        ? '구간 지남'
+        : '초록에 맞춰요'
+  if (control.lastElementChild.textContent !== label)
+    control.lastElementChild.textContent = label
+  track.classList.toggle('sweet', hot)
+  control.classList.toggle('ready', hot)
+  if (control.disabled !== !!(waiting || frozen))
+    control.disabled = !!(waiting || frozen)
 }
 
 // Reuse the same illustrated toys on the route card and the order board.
@@ -693,8 +761,9 @@ function connect() {
       lastPaint = []
       if (!continuous) previous = null
       blendMs = m.viaRelay ? 205 : m.mode === 'practice' && ws?.host ? 50 : 100
-      state = m
       since = performance.now()
+      syncClock(m, continuous, since)
+      state = m
       render()
     }
   }
@@ -1796,7 +1865,17 @@ function play(s) {
         '<br>R 유지　반납<br>Q　도움 요청</p>' +
         s.up.map((n) => '<small>' + upgrades[n] + '</small>').join('<br>'),
     )
-    let l = g.lines.find((l) => l.stage === 2 && l.op === s.b && l.hit === null)
+    const l =
+      !g.events.power &&
+      !p.job &&
+      !p.auto &&
+      g.lines.find(
+        (l) =>
+          l.stage === 2 &&
+          l.op === s.b &&
+          l.hit === null &&
+          p.target === 'PRESS_' + l.id,
+      )
     const near = g.lines.find(
       (v) => v.stage === 1 && 'PRESS_' + v.id === p.target,
     )
@@ -1811,14 +1890,16 @@ function play(s) {
         '</b><span class="pill">' +
         (p.h.map((k) => goods[k]).join(' ') || '빈손') +
         '</span>' +
-        (l ? precisionMeter(l, p) : '') +
-        '<button class="tip' +
-        (p.recall <= 60 ? ' recall' : '') +
-        '" onclick="quickUse()" ' +
-        (!task(g, p).id || p.job || p.auto ? 'disabled' : '') +
-        '>' +
-        advice(g, p) +
-        '</button><span class="sp"></span><span class="mold-title">금형</span>' +
+        (l
+          ? precisionMeter(l, p)
+          : '<button class="tip' +
+            (p.recall <= 60 ? ' recall' : '') +
+            '" onclick="quickUse()" ' +
+            (!task(g, p).id || p.job || p.auto ? 'disabled' : '') +
+            '>' +
+            advice(g, p) +
+            '</button>') +
+        '<span class="sp"></span><span class="mold-title">금형</span>' +
         [1, 2, 3, 4]
           .map((n) =>
             btn(
@@ -1871,7 +1952,12 @@ function render() {
   let playing = ['count', 'work'].includes(s.phase)
   $('play').hidden = !playing
   $('room').hidden = playing
-  if (playing) return play(s)
+  if (playing) {
+    play(s)
+    if (s.g && !s.teacher)
+      paintPrecision(s.g, displayTick(s.g, performance.now()))
+    return
+  }
   if (s.lesson) {
     if (lastUI !== 'lesson-result') {
       lastUI = 'lesson-result'
@@ -2023,20 +2109,26 @@ setInterval(() => {
 let lastFrame = 0,
   lastInspect = 0
 function frame(t) {
-  if (state?.teacher) ws?.pulse?.()
+  if (state?.teacher || state?.mode === 'practice') ws?.pulse?.()
+  // Carry fractional time across refreshes (90/120/144 Hz panels). Reduced
+  // effects should not reduce the cadence of inputs, actors or the needle.
+  const interval =
+    1000 / (state?.teacher && state.network?.online >= 12 ? 30 : 60)
   if (
     !document.hidden &&
     state?.g &&
     !$('play').hidden &&
-    t - lastFrame >=
-      (low ? 48 : state.teacher && state.network?.online >= 12 ? 31 : 15)
+    t - lastFrame >= interval - 1
   ) {
-    draw(state.g, state.b, Math.min(1, (performance.now() - since) / blendMs))
+    const now = performance.now(),
+      tick = displayTick(state.g, now)
+    if (!state.teacher) paintPrecision(state.g, tick)
+    draw(state.g, state.b, Math.min(1, (now - since) / blendMs), tick)
     if (!state.teacher && t - lastInspect >= 65) {
       inspect(state.g, state.g.ps[state.b])
       lastInspect = t
     }
-    lastFrame = t
+    lastFrame = t - lastFrame >= interval * 2 - 1 ? t : lastFrame + interval
   }
   requestAnimationFrame(frame)
 }
