@@ -15,7 +15,10 @@ wss.on('listening', () => {
   console.log(url)
 })
 broker.on('publish', (packet) => {
-  if (started && packet.topic.includes('/down/')) {
+  if (
+    started &&
+    (packet.topic.includes('/down/') || packet.topic.endsWith('/frames'))
+  ) {
     bytes += packet.payload.length
     packets++
   }

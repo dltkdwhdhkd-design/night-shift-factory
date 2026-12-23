@@ -313,11 +313,15 @@ return class FactoryLink {
         if (seat.r) {
           client.ws = seat
           client.ticket = m.ticket
+          // Avoid sending a newer position before the student receives
+          // their reliable seat grant. Different MQTT QoS levels can race.
+          client.waitSeat = conn.relay && m.confirmSeat === 1
           this.hadStudents = true
           this.backup()
         } else client.lookup = true
         for (const msg of seat.messages.splice(0)) conn.send(msg)
-        if (seat.r) conn.send(this.game.output(seat).messages.at(-1))
+        if (seat.r && !client.waitSeat)
+          conn.send(this.game.output(seat).messages.at(-1))
       } else if (client.ws.r) {
         // A lost acknowledgement is retried on the same channel. Never
         // execute an input twice or create another seat for a retry.
@@ -327,6 +331,14 @@ return class FactoryLink {
             (m.op === 'join' && client.ticket && m.ticket === client.ticket)
           ) {
             conn.send({ auth: client.ws.key, code: client.ws.r.code })
+            if (!client.waitSeat)
+              conn.send(this.game.output(client.ws).messages.at(-1))
+          }
+          return
+        }
+        if (m.op === 'seated') {
+          if (client.waitSeat) {
+            client.waitSeat = false
             conn.send(this.game.output(client.ws).messages.at(-1))
           }
           return
@@ -456,6 +468,7 @@ return class FactoryLink {
           return
         }
         if (msg.auth) {
+          if (conn.relay) conn.send({ op: 'seated' })
           if (this.joined) return
           this.studentKey = msg.auth
           this.joined = true
@@ -541,7 +554,7 @@ return class FactoryLink {
         : null
     for (const [conn, client] of this.links) {
       const seat = client.ws
-      if (!seat || !conn.open) continue
+      if (!seat || !conn.open || (client.waitSeat && seat.r)) continue
       const action = actions?.[seat.view]
       const changed = action && action !== client.action
       const fast =

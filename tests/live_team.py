@@ -70,7 +70,11 @@ with sync_playwright() as w:
         }
         const publish=connection.bus.publish.bind(connection.bus)
         connection.bus.publish=(topic,...args)=>{
-          if(topic===connection.down){
+          if(topic===connection.bus.frameTopic){
+            const n=connection.bus.frames.get(id)?.n
+            const row=trace.find(v=>v[0]===n)
+            if(row)row[3]=Date.now()
+          }else if(topic===connection.down){
             const row=trace.find(v=>!v[3])
             if(row)row[3]=Date.now()
           }

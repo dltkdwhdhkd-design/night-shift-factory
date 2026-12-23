@@ -84,6 +84,7 @@ class RelayChannel {
   constructor(bus, id, key) {
     this.bus = bus
     this.id = id
+    this.address = utf8.encode(id)
     this.key = key
     this.open = true
     this.relay = true
@@ -113,6 +114,7 @@ class RelayChannel {
       final ||
       !!(msg.auth || msg.error || msg.choices) ||
       [
+        'seated',
         'join',
         'lookup',
         'restore',
@@ -125,8 +127,13 @@ class RelayChannel {
     const n = ++this.sent
     // Opt in on the seat request, so old and new Pages builds interoperate.
     if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
-      msg = { ...msg, compact: 2 }
+      msg = { ...msg, compact: 2, batch: 1, confirmSeat: 1 }
     if (this.bus.teacher && this.compact) msg = compact(msg)
+    const grouped =
+      this.bus.teacher &&
+      this.batch &&
+      !msg.paused &&
+      !!(msg.state2 || msg.phase === 'count' || msg.phase === 'vote')
     const data = utf8.encode(JSON.stringify([n, msg]))
     this.out = this.out
       .then(async () => {
@@ -140,6 +147,8 @@ class RelayChannel {
         const bytes = new Uint8Array(12 + cipher.byteLength)
         bytes.set(iv)
         bytes.set(new Uint8Array(cipher), 12)
+        if (grouped) return this.bus.enqueue(this, bytes, reliable, n)
+        if (this.bus.teacher) this.bus.frames.delete(this.id)
         this.bus.publish(topic, bytes, reliable)
         // Repeat the exact final packet while the host drains its socket.
         // The receiver deduplicates by sequence and stops on the first copy.
@@ -166,8 +175,10 @@ class RelayChannel {
         const [n, msg] = JSON.parse(decode.decode(data))
         if (!this.open || !Number.isSafeInteger(n) || n <= this.received) return
         this.received = n
-        if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore'))
+        if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore')) {
           this.compact = msg.compact === 2
+          this.batch = this.compact && msg.batch === 1
+        }
         const decoded = this.bus.teacher ? msg : expand(msg)
         if (decoded) this.events.data?.(decoded)
       })
@@ -182,6 +193,9 @@ class RelayBus {
     this.pending = new Set()
     this.accept = accept
     this.id = ID()
+    this.frameTopic = this.root + '/frames'
+    this.lastFrameAt = 0
+    this.frames = new Map()
     this.hello = this.root + '/hello'
     this.answer = this.root + '/reply/' + this.id
     const check = this.root + '/check/' + this.id
@@ -205,6 +219,9 @@ class RelayBus {
     const client = this.client
     client.on('error', () => {})
     client.on('close', () => {
+      clearTimeout(this.timer)
+      this.timer = null
+      this.frames.clear()
       this.ready = false
       clearInterval(this.repeat)
       for (const ch of this.channels.values()) ch.close()
@@ -212,7 +229,7 @@ class RelayBus {
     client.on('connect', () => {
       const topics = teacher
         ? [this.hello, this.root + '/up/+', check]
-        : [this.answer, this.root + '/down/' + this.id]
+        : [this.answer, this.root + '/down/' + this.id, this.frameTopic]
       client.subscribe(topics, { qos: 1 }, async (error, granted) => {
         if (error || this.stopped || granted?.some((v) => v.qos === 128)) return
         if (teacher) {
@@ -242,6 +259,7 @@ class RelayBus {
         bytes.length > (teacher ? 2800 : 65536)
       )
         return
+      if (!teacher && topic === this.frameTopic) return this.receiveFrame(bytes)
       if (teacher && topic === check && decode.decode(bytes) === this.probe) {
         clearInterval(this.repeat)
         this.probe = null
@@ -254,6 +272,66 @@ class RelayBus {
         this.handshake(bytes).catch(() => {})
       } else this.channels.get(topic.split('/').at(-1))?.read(topic, bytes)
     })
+  }
+  // The relay sees one publication per classroom update, not a burst of
+  // separate publishes. Each entry is still sealed for its original channel.
+  // Queue at most one independently decodable state per seat.
+  enqueue(channel, bytes, urgent, n) {
+    this.frames.set(channel.id, { channel, bytes, urgent, n })
+    if (this.timer) return
+    const delay = Math.max(8, 110 - (Date.now() - this.lastFrameAt))
+    this.timer = setTimeout(() => this.drain(), delay)
+  }
+  drain() {
+    this.timer = null
+    this.lastFrameAt = Date.now()
+    let size = 0,
+      batch = [],
+      urgent = false
+    const flush = () => {
+      if (!size) return
+      const bytes = new Uint8Array(size)
+      let i = 0
+      for (const item of batch) {
+        bytes.set(item.channel.address, i)
+        bytes[i + 36] = item.bytes.length >> 8
+        bytes[i + 37] = item.bytes.length & 255
+        bytes.set(item.bytes, i + 38)
+        i += 38 + item.bytes.length
+      }
+      this.publish(this.frameTopic, bytes, urgent)
+      size = 0
+      batch = []
+      urgent = false
+    }
+    for (const item of this.frames.values()) {
+      if (!item.channel.open) continue
+      const length = 38 + item.bytes.length
+      if (size + length > 60000) flush()
+      if (length > 60000) {
+        this.publish(item.channel.down, item.bytes, item.urgent)
+        continue
+      }
+      batch.push(item)
+      size += length
+      urgent ||= item.urgent
+    }
+    flush()
+    this.frames.clear()
+  }
+  receiveFrame(bytes) {
+    const channel = this.channels.get(this.id)
+    if (!channel) return
+    let i = 0
+    while (i + 38 <= bytes.length) {
+      const end = i + 38 + bytes[i + 36] * 256 + bytes[i + 37]
+      if (end > bytes.length) return
+      if (decode.decode(bytes.subarray(i, i + 36)) === this.id) {
+        channel.read(channel.down, bytes.subarray(i + 38, end))
+        return
+      }
+      i = end
+    }
   }
   publish(topic, bytes, reliable = false) {
     if (!this.stopped && this.client.connected)
@@ -296,6 +374,8 @@ class RelayBus {
   stop() {
     if (this.stopped) return
     this.stopped = true
+    clearTimeout(this.timer)
+    this.frames.clear()
     clearInterval(this.repeat)
     for (const ch of this.channels.values()) ch.close()
     this.client.end(true)
