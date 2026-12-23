@@ -663,7 +663,7 @@ const incident = {
 }
 const raw = ['P', 'G', 'C'],
   product = (p) => ['A', 'B'].includes(p.h[0])
-function create(shift, up, rotation, practice = false) {
+function create(shift, up, rotation, practice = false, lesson = false) {
   const g = {
     shift,
     practice,
@@ -719,7 +719,31 @@ function create(shift, up, rotation, practice = false) {
     next: i * (practice ? 600 : 120),
   }))
   open(g, g.lines[0])
+  if (practice && lesson) g.lesson = lessonStep(g)
   return g
+}
+// Derive each hand-off from the actual duck order, never from elapsed time
+// or a tap count. The single learner controls one of the four workers at a time.
+function lessonStep(g) {
+  const [line] = g.lines,
+    [carrier, , tech, shipper] = g.ps
+  const goal = (step, role, id) => ({ step, role, id })
+  if (g.ships) return goal(11, 3, null)
+  if (line.need.length) {
+    if (!carrier.h.includes('P')) return goal(0, 0, 'P')
+    if (!carrier.h.includes('G')) return goal(1, 0, 'G')
+    return goal(2, 0, 'IN_A')
+  }
+  if (line.stage === 1) {
+    if (!line.power)
+      return tech.h.length ? goal(4, 2, 'POWER_A') : goal(3, 2, 'GEN')
+    return goal(5, 1, 'PRESS_A')
+  }
+  if (line.stage === 2 && line.hit === null) return goal(6, 1, 'PRESS_A')
+  if (!line.box)
+    return shipper.h.length ? goal(8, 3, 'PACK_A') : goal(7, 3, 'BOX_S')
+  if (line.stage !== 6) return goal(9, 3, 'PACK_A')
+  return goal(10, 3, 'TRUCK')
 }
 function open(g, l) {
   let r = R.shifts[g.shift - 1],
@@ -844,14 +868,35 @@ function use(g, p, id, uid, mold) {
   let l = line(g, id),
     h = p.h[0],
     tech = p.role === 2
+  p.until = 0
   if (l && uid !== l.uid) return message(g, p, '주문이 바뀌었어요')
   if (mold && id.startsWith('PRESS') && l.stage === 1) {
     l.m = mold
     return
   }
   if (!valid(g, p, id)) {
-    let reason = h ? '짐 확인 · R 길게 반납' : '지금 사용할 수 없어요'
+    let reason = h
+      ? '다른 짐은 반납을 길게 눌러 돌려주세요'
+      : '지금 사용할 수 없어요'
     if (l && !l.stage) reason = '다음 주문 대기'
+    else if (product(p)) reason = '완제품은 오른쪽 트럭으로 옮기세요'
+    else if (id === 'TRUCK') reason = '포장대에서 완제품을 먼저 가져오세요'
+    else if (id === 'COOL' && !h)
+      reason = g.events.power
+        ? '차단기를 먼저 복구하세요'
+        : g.cool
+          ? '냉각기 충전 중'
+          : '이미 시원해요'
+    else if (id === 'GEN' && !h) reason = '정전 중 · 차단기를 복구하세요'
+    else if (id.startsWith('IN'))
+      reason = l.need.length
+        ? '필요한 원료 · ' + l.need.map((k) => R.materials[k]).join(' ')
+        : '원료 투입 완료'
+    else if (id.startsWith('POWER'))
+      reason =
+        l.power || l.stage > 1
+          ? '이미 전원이 연결됐어요'
+          : '충전기에서 팩을 가져오세요'
     else if (id.startsWith('PRESS'))
       reason =
         l.stage !== 1
@@ -914,7 +959,15 @@ function use(g, p, id, uid, mold) {
         g.hits++
         mark(p, 3)
       }
-      message(g, p, l.hit ? '★ 정밀 성공' : '정밀 구간 밖')
+      message(
+        g,
+        p,
+        l.hit
+          ? '★ 정밀 성공'
+          : v < 40
+            ? '조금 빨랐어요 · 다음엔 늦게!'
+            : '조금 늦었어요 · 다음엔 빨리!',
+      )
     }
   } else if (id.startsWith('PACK')) {
     if (h) {
@@ -1085,6 +1138,8 @@ function goal(g, p) {
 }
 function go(g, p, id, uid) {
   if (!Object.hasOwn(devices, id)) return
+  // Duplicate taps must not restart a charge, repair or packing job.
+  if (p.job?.id === id || (p.auto?.id === id && p.auto.uid === uid)) return
   p.auto = { id, uid, route: path(p, id) }
   p.dx = p.dy = 0
   p.holding = false
@@ -1110,7 +1165,7 @@ function move(g, p) {
   p.idle++
   if (p.cd) p.cd--
   if (p.ping) p.ping--
-  if (p.bot && !p.job && g.t % 6 === 1) {
+  if (p.bot && !g.lesson && !p.job && g.t % 6 === 1) {
     let id = goal(g, p)
     p.holding = id === 'return'
     if (!id || p.holding) p.auto = null
@@ -1204,6 +1259,7 @@ function move(g, p) {
     if (x !== p.x || y !== p.y) p.idle = 0
   } else if (p.holding && p.h.length && !product(p)) {
     if (++p.ret >= 14) {
+      p.until = 0
       p.h.pop()
       p.ret = 0
       p.holding = false
@@ -1212,6 +1268,9 @@ function move(g, p) {
 }
 function hint(g, l) {
   if (!l?.stage) return
+  if (g.events.power) return 'FUSE'
+  if (g.events['jam' + l.id]) return 'FIX_' + l.id
+  if (g.lock && l.stage === 1) return 'COOL'
   if (l.stage === 1)
     return l.need.length
       ? 'IN_' + l.id
@@ -1240,6 +1299,9 @@ function step(g, live = true) {
   if (power && g.t % 20 === 0) g.heat = Math.max(0, g.heat - 1)
   for (let l of g.lines) {
     if (!power) continue
+    // Let a first-time operator read the prompt without missing the bonus.
+    if (g.lesson && l.stage === 2 && l.hit === null && l.progress >= 40)
+      continue
     if (l.stage === 2 && ++l.progress === 80) {
       l.stage = 3
       l.progress = 0
@@ -1253,15 +1315,17 @@ function step(g, live = true) {
       l.progress = 0
     }
   }
-  if (g.practice && g.t === 1500) g.heat = Math.max(g.heat, 85)
+  if (!g.lesson && g.practice && g.t === 1500) g.heat = Math.max(g.heat, 85)
   g.heat = Math.min(100, g.heat)
   if (g.heat === 100) g.lock = true
   if (g.heat <= 60) g.lock = false
   if (g.lock) g.hot++
   for (let k in g.events) if (g.events[k] <= g.t) delete g.events[k]
-  let schedule = g.practice
-    ? [{ event: 'jamA', atSecond: 60 }]
-    : R.shifts[g.shift - 1].events
+  let schedule = g.lesson
+    ? []
+    : g.practice
+      ? [{ event: 'jamA', atSecond: 60 }]
+      : R.shifts[g.shift - 1].events
   for (let { atSecond, event } of schedule)
     if (atSecond * 20 === g.t)
       g.events[event] =
@@ -1281,6 +1345,13 @@ function step(g, live = true) {
   }
   const end = g.practice ? 2400 : 3600
   for (let l of g.lines) if (l.ship) close(g, l)
+  if (g.lesson) {
+    const next = lessonStep(g)
+    if (g.lesson.role !== next.role) reset(g.ps[g.lesson.role])
+    g.lesson = next
+    // No deadlines, additional orders, incidents or automatic product returns.
+    return
+  }
   for (let l of g.lines) {
     if (g.t === end) {
       l.stage = 0
@@ -1383,7 +1454,10 @@ function closeRoom(r) {
 function locate(r, key) {
   for (let [a, t] of r.teams.entries())
     for (let [b, s] of t.seats.entries())
-      if (s.key === key && key) return { a, b, t, s, p: t.g?.ps[b] }
+      if (s.key === key && key) {
+        const control = t.g?.lesson?.role ?? b
+        return { a, b: control, t, s, p: t.g?.ps[control] }
+      }
 }
 function detach(ws) {
   let r = ws.r
@@ -1454,8 +1528,9 @@ function shift(r) {
         t.up,
         r.rotate ? r.shift - 1 : 0,
         r.mode === 'practice',
+        r.lesson,
       )
-      t.g.ps.forEach((p, i) => (p.bot = !live(t.seats[i])))
+      t.g.ps.forEach((p, i) => (p.bot = !r.lesson && !live(t.seats[i])))
       t.votes = Array(4).fill(0)
     }
   if (r.mode === 'practice') phase(r, 'work', 2400)
@@ -1524,6 +1599,11 @@ function advance(r) {
           if (!p.bot && now() - p.moveAt > 350) p.dx = p.dy = 0
         E.step(t.g, present(t))
       }
+  if (r.lesson) {
+    const g = r.teams[0].g
+    if (g.ships && g.t - g.log[0][0] >= 30) settle(r, true)
+    return
+  }
   if (--r.left) return
   if (r.phase === 'count') phase(r, 'work', 3600)
   else if (r.phase === 'work') settle(r, false)
@@ -1580,6 +1660,7 @@ function snapshot(r, ws, list) {
     left: r.left,
     shift: r.shift,
     mode: r.mode,
+    lesson: r.lesson || undefined,
     round: r.round,
     paused: r.paused,
     resume: r.resume,
@@ -1632,6 +1713,11 @@ function snapshot(r, ws, list) {
               target: E.target(g, p),
               cd: p.cd,
               ret: p.ret,
+              ping: p.ping || undefined,
+              recall:
+                ['A', 'B'].includes(p.h[0]) && !g.lesson
+                  ? Math.max(0, 160 - p.idle)
+                  : undefined,
               msg: p.until > g.t ? p.msg : undefined,
             }
           : {}),
@@ -1663,6 +1749,7 @@ function enter(ws, m) {
     r = {
       code,
       mode: practice ? 'practice' : m.quick ? 'quick' : 'full',
+      lesson: practice && m.lesson === true,
       rotate: !practice && !!m.rotate,
       host: token(),
       teams: Array.from({ length: n }, team),
@@ -1671,7 +1758,10 @@ function enter(ws, m) {
     rooms.set(code, r)
     phase(r, 'lobby', 0)
     if (practice) {
-      let s = r.teams[0].seats[[0, 1, 2, 3].includes(m.role) ? m.role : 0]
+      let s =
+        r.teams[0].seats[
+          !r.lesson && [0, 1, 2, 3].includes(m.role) ? m.role : 0
+        ]
       s.name = '나'
       s.key = token()
       attach(ws, r, s.key)
@@ -1810,6 +1900,22 @@ function handle(ws, m) {
   if (host || !loc) return
   let { s, t, p, b } = loc,
     g = t.g
+  if (r.lesson) {
+    if (op === 'restartLesson') return start(r)
+    if (r.phase !== 'work' || r.paused || !g.lesson.id || p.job || p.auto)
+      return
+    if (
+      !['go', 'use'].includes(op) ||
+      m.id !== g.lesson.id ||
+      m.mold ||
+      m.step !== g.lesson.step ||
+      p.queue.length
+    )
+      return
+    const l = g.lines[0]
+    if (g.lesson.step === 6 && l.progress < 28) return
+    if (g.lesson.step === 9 && l.stage < 4) return
+  }
   if (r.phase === 'lobby' && op === 'ready') s.ready = !s.ready
   if (r.paused || r.resume) return
   if (
@@ -1841,7 +1947,8 @@ function handle(ws, m) {
   if (op === 'ping' && !p.ping) {
     let id = E.hint(g, g.lines[m.n]) || E.target(g, p)
     if (id) {
-      g.pings.push({ id, end: g.t + 60 })
+      g.pings = g.pings.filter((q) => q.id !== id && q.by !== p.role)
+      g.pings.push({ id, by: p.role, end: g.t + 60 })
       p.ping = 40
     }
   }
@@ -1862,7 +1969,7 @@ function handle(ws, m) {
       E.go(g, p, m.id, m.uid)
     } else if (p.queue.length < 4) {
       p.auto = null
-      p.lag = ws.lag
+      p.lag = r.lesson ? 0 : ws.lag
       p.queue.push({
         id: m.id,
         uid: m.uid,
@@ -1904,7 +2011,7 @@ function until(time) {
   if (r.paused || r.phase === 'lobby' || r.phase === 'result') r.time = time
   else {
     if (due > 140) {
-      stop(r)
+      if (r.mode !== 'practice') stop(r)
       r.time = time
     } else
       for (let n = 0; n < due; n++) {
