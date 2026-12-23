@@ -1,9 +1,18 @@
 // Only the teacher owns an instance of the shared simulation in a class.
 // A student's DataChannel is bound to one server-side seat, never to the host.
 const prefix = 'nsfactory-27820-v1-'
+const rtcOptions = {
+  config: {
+    iceServers: [
+      {
+        urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'],
+      },
+    ],
+  },
+}
 const savedRoom = 'ns-classroom-v1'
 const offline =
-  '연결 실패 · 방 번호와 교사 탭을 확인하세요. WebRTC가 차단되면 다른 네트워크에서 다시 시도하세요.'
+  '입장 실패 · 교사가 최신 화면에서 새 방을 열었는지 확인하고 방 번호를 다시 입력하세요. 계속 안 되면 다른 네트워크를 사용해 보세요.'
 const ID = () => crypto.randomUUID()
 const time = () => Date.now()
 // No HTML or quoted attributes belong to the game protocol. Treat remote hosts
@@ -51,6 +60,9 @@ return class FactoryLink {
     this.epoch++
     clearTimeout(this.deadline)
     clearTimeout(this.retry)
+    clearTimeout(this.fallback)
+    for (const bus of this.buses || []) bus.stop()
+    this.buses = null
     this.peer?.destroy()
     this.peer = null
     this.links.clear()
@@ -143,7 +155,7 @@ return class FactoryLink {
     if (!host.r) return this.fail('방 복구에 실패했습니다.', true)
     this.busy = true
     const epoch = ++this.epoch
-    const peer = (this.peer = new Peer(prefix + host.r.code))
+    const peer = (this.peer = new Peer(prefix + host.r.code, rtcOptions))
     if (!attempt)
       this.notify(
         saved
@@ -160,6 +172,23 @@ return class FactoryLink {
       this.teacher = true
       this.game = game
       this.host = host
+      this.buses = []
+      if (typeof mqtt !== 'undefined')
+        for (const url of gateways) {
+          try {
+            this.buses.push(
+              new RelayBus(url, host.r.code, true, (conn) => {
+                if (
+                  epoch !== this.epoch ||
+                  !this.host?.r ||
+                  this.links.size >= 96
+                )
+                  return conn.close()
+                this.accept(conn)
+              }),
+            )
+          } catch {}
+        }
       host.r.time = time()
       host.r.paused =
         (saved && ['work', 'vote', 'count'].includes(host.r.phase)) || false
@@ -167,7 +196,7 @@ return class FactoryLink {
       this.backup()
     })
     peer.on('connection', (conn) => {
-      if (epoch !== this.epoch || !this.host || this.links.size >= 48) {
+      if (epoch !== this.epoch || !this.host || this.links.size >= 96) {
         conn.close()
         return
       }
@@ -234,6 +263,7 @@ return class FactoryLink {
           return drop()
         const seat = this.game.connect(m)
         if (seat.r) client.ws = seat
+        else client.lookup = true
         for (const msg of seat.messages.splice(0)) conn.send(msg)
         if (seat.r) conn.send(this.game.output(seat).messages.at(-1))
       } else if (client.ws.r) {
@@ -247,20 +277,17 @@ return class FactoryLink {
     })
   }
   connectStudent(m, attempt = 0) {
-    if (typeof Peer === 'undefined')
-      return this.fail(offline, m.op === 'restore')
     const epoch = ++this.epoch
     this.busy = true
     this.code = m.code
-    const peer = (this.peer = new Peer('nsplayer-' + ID()))
-    if (!attempt) this.notify('교사 브라우저에 연결 중입니다.')
+    if (!attempt) this.notify('방 번호를 확인하고 있어요…')
     const lost = () => {
       if (epoch !== this.epoch) return
       const key = this.studentKey
       const resume = this.joined || m.op === 'restore'
       const next = this.joined ? 0 : attempt + 1
       this.teardown()
-      if (resume && next < 5) {
+      if (resume && next < 4) {
         this.busy = true
         this.notify('교사와 재연결 중입니다.')
         this.retry = setTimeout(
@@ -269,33 +296,32 @@ return class FactoryLink {
               { op: 'restore', key: key || m.key, code: m.code },
               next,
             ),
-          1000 + next * 400,
+          900 + next * 400,
         )
       } else this.fail(offline, resume)
     }
-    this.deadline = setTimeout(lost, 16000)
-    peer.on('error', () => {
-      if (!this.channel?.open) lost()
-    })
-    peer.on('open', () => {
-      if (epoch !== this.epoch || this.channel) return
-      const conn = (this.channel = peer.connect(prefix + m.code, {
-        serialization: 'json',
-        reliable: true,
-      }))
-      if (!conn) return lost()
-      conn.on('open', () => {
-        if (epoch === this.epoch) conn.send(m)
-      })
+    this.lost = lost
+    const choose = (conn) => {
+      if (epoch !== this.epoch || this.channel) {
+        conn.close()
+        return
+      }
+      this.channel = conn
+      clearTimeout(this.fallback)
+      for (const bus of this.buses || []) if (bus !== conn.bus) bus.stop()
+      if (conn.relay) this.peer?.destroy()
       conn.on('close', lost)
       conn.on('error', lost)
       conn.on('data', (msg) => {
         if (epoch !== this.epoch || !msg) return
         if (!validMessage(msg, this.code))
           return this.fail('수업 방의 응답이 올바르지 않습니다.', true)
-        clearTimeout(this.deadline)
         this.lastRx = time()
-        this.busy = false
+        if (msg.phase && !this.joined) return
+        if (msg.phase || msg.error || (msg.choices && m.op === 'lookup')) {
+          clearTimeout(this.deadline)
+          this.busy = false
+        }
         if (msg.closed || msg.replaced) {
           this.teardown()
           this.message(msg)
@@ -306,11 +332,42 @@ return class FactoryLink {
           this.joined = true
           msg.student = true
         }
-        if (msg.phase && !this.joined) return
         this.message(msg)
       })
-    })
-    this.lost = lost
+      this.notify('교사에게 입장을 요청했어요…')
+      conn.send(m)
+    }
+    const relay = () => {
+      if (epoch !== this.epoch || this.channel || this.buses) return
+      this.notify('직접 연결이 지연돼 중계 서버로 연결 중입니다…')
+      this.buses = []
+      if (typeof mqtt !== 'undefined')
+        for (const url of gateways) {
+          try {
+            this.buses.push(new RelayBus(url, m.code, false, choose))
+          } catch {}
+        }
+    }
+    this.deadline = setTimeout(lost, 19500)
+    this.fallback = setTimeout(relay, 1800)
+    if (typeof Peer === 'undefined') return relay()
+    try {
+      const peer = (this.peer = new Peer('nsplayer-' + ID(), rtcOptions))
+      peer.on('error', relay)
+      peer.on('open', () => {
+        if (epoch !== this.epoch || this.channel) return
+        const conn = peer.connect(prefix + m.code, {
+          serialization: 'json',
+          reliable: true,
+        })
+        if (!conn) return relay()
+        conn.on('open', () => choose(conn))
+        conn.on('error', relay)
+        conn.on('close', relay)
+      })
+    } catch {
+      relay()
+    }
   }
   flush() {
     if (!this.host) return
@@ -321,6 +378,8 @@ return class FactoryLink {
     for (const [conn, client] of this.links) {
       const seat = client.ws
       if (!seat || !conn.open) continue
+      if (conn.relay && !idle && seat.r && t - client.sentAt < 185) continue
+      if (conn.relay && !idle) client.sentAt = t
       if (conn.dataChannel?.bufferedAmount > 32000 && seat.r) continue
       for (const m of this.game.output(seat).messages) {
         // Send changes immediately. When idle, refresh unchanged snapshots
@@ -352,7 +411,10 @@ return class FactoryLink {
       if (this.count % 20 === 0) {
         this.backup()
         for (const [conn, client] of this.links)
-          if (t - client.last > (client.ws ? 9000 : 90000)) {
+          if (
+            t - client.last >
+            (client.ws ? 12000 : client.lookup ? 90000 : 16000)
+          ) {
             if (client.ws) this.game.detach(client.ws)
             this.links.delete(conn)
             conn.close()
