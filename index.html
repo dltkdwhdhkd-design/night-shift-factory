@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>위험한 아르바이트 · 장난감 공장 야간조</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="home">
+      <header>
+        <b class="brand"><i>⚙</i> 별빛 완구 공장</b><span class="sp"></span
+        ><button onclick="guide()">?　게임 방법</button
+        ><button class="sound" onclick="sound()">음향 켜기</button>
+      </header>
+      <div class="intro">
+        <div>
+          <div class="eyebrow">★　장난감 공장 야간조　★</div>
+          <h1>위험한<br /><em>아르바이트</em></h1>
+          <p>
+            운반부터 출고까지, 네 명이 한 팀!<br />두 생산선을 돌려 장난감을
+            배송하세요.
+          </p>
+        </div>
+        <canvas id="poster" width="1200" height="820"></canvas>
+      </div>
+      <div class="choices">
+        <button class="ticket gold" onclick="join()">
+          <small>01　학생 입장</small>출근하기 <span>→</span></button
+        ><button class="ticket mint" onclick="practice()">
+          <small>02　도우미와 120초</small>개인 연습 <span>→</span></button
+        ><button class="ticket" onclick="createRoom()">
+          <small>03　교사 전용</small>수업 방 만들기 <span>→</span>
+        </button>
+      </div>
+      <footer>
+        <span id="net">● 연결 중</span><span class="sp"></span
+        ><button onclick="restore()">자리 복귀</button
+        ><button onclick="recover()">교사 키로 복구</button>
+      </footer>
+    </main>
+    <main id="room" hidden></main>
+    <main id="play" hidden>
+      <header id="bar"></header>
+      <div id="orders"></div>
+      <div id="stage">
+        <aside id="side"></aside>
+        <canvas width="1152" height="672" id="factory"></canvas>
+        <aside id="watch"></aside>
+        <div id="overlay" hidden></div>
+      </div>
+      <div id="bottom"></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" hidden></div>
+    <script src="art.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

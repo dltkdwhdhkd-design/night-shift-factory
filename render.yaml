@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: night-shift-factory
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: TEACHER_PIN
+        sync: false

@@ -1,0 +1,358 @@
+{
+  "version": "1.0",
+  "units": "시간은 초, 좌표는 칸, 속도는 칸/초, ms는 밀리초, 틱은 0.05초. 닫힌 구간은 양끝을 포함한다.",
+  "room": {
+    "teacher": 1,
+    "maxTeams": 8,
+    "seatsPerTeam": 4,
+    "defaultTeams": 4,
+    "codeDigits": 4,
+    "nicknameLength": [
+      2,
+      8
+    ],
+    "roleOrder": [
+      "운반",
+      "가공",
+      "정비",
+      "출고"
+    ],
+    "defaultRotation": true,
+    "watchInterval": 8
+  },
+  "clock": {
+    "ticksPerSecond": 20,
+    "countdown": 3,
+    "full": {
+      "shifts": [
+        1,
+        2,
+        3
+      ],
+      "work": 180,
+      "vote": 25,
+      "total": 599
+    },
+    "quick": {
+      "shifts": [
+        2
+      ],
+      "work": 180,
+      "vote": 0,
+      "total": 183
+    },
+    "practice": {
+      "work": 120,
+      "countdown": 0,
+      "A": "D",
+      "B": "R",
+      "open": [
+        0,
+        30
+      ],
+      "deadline": false,
+      "firstJamA": 60,
+      "botRepairWait": 8,
+      "raiseHeatAt": 75,
+      "heatMin": 85,
+      "hintAfter": 8
+    },
+    "firstA": 0,
+    "firstB": 6,
+    "change": 2,
+    "minNewOrderTime": 12,
+    "resume": 3
+  },
+  "movement": {
+    "speed": 4,
+    "bodyRadius": 0.3,
+    "reach": 1.55,
+    "dashDistance": 1.6,
+    "dashDuration": 0.2,
+    "dashCooldown": 4,
+    "oilMultiplier": 0.55,
+    "returnHold": 0.7,
+    "idleProductRecall": 8,
+    "pingLifetime": 3,
+    "pingCooldown": 2
+  },
+  "materials": {
+    "P": "판재",
+    "G": "기어",
+    "C": "전지",
+    "PACK": "설비용 충전팩",
+    "S": "일반 상자",
+    "H": "완충 상자"
+  },
+  "recipes": [
+    {
+      "id": "D",
+      "label": "오리",
+      "mold": 1,
+      "P": 1,
+      "G": 1,
+      "C": 0,
+      "box": "S",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 100
+    },
+    {
+      "id": "R",
+      "label": "로봇",
+      "mold": 2,
+      "P": 1,
+      "G": 0,
+      "C": 1,
+      "box": "H",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 100
+    },
+    {
+      "id": "V",
+      "label": "자동차",
+      "mold": 3,
+      "P": 1,
+      "G": 2,
+      "C": 0,
+      "box": "S",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 135
+    },
+    {
+      "id": "K",
+      "label": "로켓",
+      "mold": 4,
+      "P": 1,
+      "G": 1,
+      "C": 1,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 135
+    }
+  ],
+  "shifts": [
+    {
+      "shift": 1,
+      "A": "DRDRRD",
+      "B": "RDRDDR",
+      "lightSeconds": 50,
+      "heavySeconds": 56,
+      "events": [
+        {
+          "atSecond": 40,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 90,
+          "event": "oilW"
+        },
+        {
+          "atSecond": 140,
+          "event": "power"
+        }
+      ]
+    },
+    {
+      "shift": 2,
+      "A": "VDRKRD",
+      "B": "RKDVDR",
+      "lightSeconds": 45,
+      "heavySeconds": 51,
+      "events": [
+        {
+          "atSecond": 30,
+          "event": "oilE"
+        },
+        {
+          "atSecond": 65,
+          "event": "jamB"
+        },
+        {
+          "atSecond": 100,
+          "event": "power"
+        },
+        {
+          "atSecond": 138,
+          "event": "jamA"
+        }
+      ]
+    },
+    {
+      "shift": 3,
+      "A": "KVDRVK",
+      "B": "VRKDKV",
+      "lightSeconds": 40,
+      "heavySeconds": 46,
+      "events": [
+        {
+          "atSecond": 24,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 55,
+          "event": "oilW"
+        },
+        {
+          "atSecond": 63,
+          "event": "power"
+        },
+        {
+          "atSecond": 96,
+          "event": "jamB"
+        },
+        {
+          "atSecond": 125,
+          "event": "oilE"
+        },
+        {
+          "atSecond": 133,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 158,
+          "event": "power"
+        }
+      ]
+    }
+  ],
+  "production": {
+    "rawSlots": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "packsPerOrder": 1,
+    "defaultMold": 1,
+    "press": 4,
+    "precisionEarliest": 0.5,
+    "operatorWindow": [
+      1.4,
+      2.6
+    ],
+    "defaultWindow": [
+      1.6,
+      2.4
+    ],
+    "belt": 2,
+    "charge": {
+      "정비": 1.5,
+      "기타": 2.4
+    },
+    "cool": {
+      "정비": 1.6,
+      "기타": 2.6
+    },
+    "wrap": {
+      "출고": 1.2,
+      "기타": 2
+    }
+  },
+  "heat": {
+    "initial": 0,
+    "cap": 100,
+    "warning": 70,
+    "urgent": 90,
+    "lockAt": 100,
+    "unlockAtOrBelow": 60,
+    "coolDown": 40,
+    "coolReuse": 6,
+    "passivePerSecond": 1
+  },
+  "incidents": {
+    "warnBefore": 5,
+    "jam": {
+      "정비": 1.8,
+      "기타": 3,
+      "auto": 22
+    },
+    "power": {
+      "정비": 2.5,
+      "기타": 4,
+      "auto": 18
+    },
+    "oil": {
+      "정비": 1.5,
+      "기타": 2.5,
+      "auto": 20
+    }
+  },
+  "score": {
+    "timeFactor": 20,
+    "roundTimeBonus": "floor",
+    "precision": 15,
+    "streakStep": 5,
+    "streakCapCount": 5,
+    "lost": 20,
+    "shiftFloor": 0,
+    "tieBreak": [
+      "점수 내림",
+      "출고 내림",
+      "만료 오름",
+      "정밀 성공 내림",
+      "공동 순위"
+    ]
+  },
+  "upgrades": {
+    "choose": 1,
+    "stack": false,
+    "priority": [
+      "U3",
+      "U1",
+      "U5",
+      "U4",
+      "U6",
+      "U2"
+    ],
+    "U1": {
+      "학생 속도": 4.6,
+      "도우미 속도": 3.91
+    },
+    "U2": {
+      "구간 양끝 확장": 0.2
+    },
+    "U3": {
+      "발열 감소": 6
+    },
+    "U4": {
+      "이송": 1.2
+    },
+    "U5": {
+      "출고": 0.8,
+      "기타": 1.4
+    },
+    "U6": {
+      "복구 시간 감소": 0.6
+    }
+  },
+  "assistant": {
+    "think": 0.3,
+    "speed": 3.4,
+    "helpAfter": 3,
+    "reserve": 2,
+    "precision": false,
+    "vote": false,
+    "dash": false
+  },
+  "network": {
+    "snapshotHz": 10,
+    "summaryHz": 1,
+    "moveKeepaliveHz": 10,
+    "interpolationMs": 100,
+    "smallErrorLimit": 0.5,
+    "blendMs": 100,
+    "maxRewindTicks": 3,
+    "heartbeat": 2,
+    "stopMoving": 0.35,
+    "disconnect": 6,
+    "seatReserve": 120,
+    "teacherTimeout": 600,
+    "roomIdle": 3600,
+    "closeWarning": 300,
+    "checkpoint": 5
+  }
+}
