@@ -18,13 +18,20 @@ with sync_playwright() as w:
         p.wait_for_function("state?.phase==='work'")
         result = p.evaluate("""()=>{
             clearInterval(ws.loop)
-            const levels=new Set(), actions={}, seen=new Set(), shipped=new Set()
+            const levels=new Set(), actions={}, seen=new Set(), shipped=new Set(), presses=new Set()
             for(let step=0;step<620 && state.phase==='work';step++){
               const g=state.g, worker=g.ps[state.b]
               levels.add(g.level)
               const tip=task(g,worker)
               const button=document.querySelector('#bottom .tip')
               const press=g.lines.find(l=>l.stage===2&&l.op===state.b&&l.hit===null)
+              if (button?.id==='pressControl') {
+                if(!press||button.dataset.line!==press.id)throw Error('Wrong press')
+                if(press.progress>=35) {
+                  if(!button.matches('.ready'))throw Error('Missing timing cue')
+                  presses.add(press.id)
+                }
+              }
               if(button&&!button.disabled&&(!press||press.progress>=35)){
                 actions[tip.id]=(actions[tip.id]||0)+1
                 button.click()
@@ -37,11 +44,13 @@ with sync_playwright() as w:
               ws.flush()
             }
             const h=state.history[0]
-            return {levels:[...levels],seen:[...seen],shipped:[...shipped],actions,ships:h.ships,pairs:h.pairs}
+            return {presses:[...presses],hits:h.hits,levels:[...levels],seen:[...seen],shipped:[...shipped],actions,ships:h.ships,pairs:h.pairs}
         }""")
         print("role", role, result, flush=True)
         assert result["levels"] == [1, 2, 3, 4] and result["ships"] >= 4
         assert set(result["shipped"]) == set("DRVK")
+        if role == 1:
+            assert set(result["presses"]) == {"A", "B"} and result["hits"] >= 2
         if role == 3:
             assert result["actions"].get("SCAN", 0) > 0
         p.close()

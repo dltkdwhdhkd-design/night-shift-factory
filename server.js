@@ -594,7 +594,7 @@ function handle(ws, m) {
       E.go(g, p, m.id, m.uid)
     } else if (p.queue.length < 4) {
       p.auto = null
-      p.lag = r.lesson ? 0 : ws.lag
+      p.lag = r.mode === 'practice' ? 0 : ws.lag
       p.queue.push({
         id: m.id,
         uid: m.uid,

@@ -103,11 +103,16 @@ with sync_playwright() as w:
     tap(2, "POWER_A")
     wait("state.g.lines[0].power && !state.g.lines[0].need.length")
     tap(1, "PRESS_A")
-    players[1].wait_for_function(
-        "state.g.lines[0].progress>=34 && state.g.lines[0].stage===2"
-    )
-    tap(1, "PRESS_A")
+    control = players[1].locator("#pressControl.ready")
+    control.wait_for(state="visible")
+    assert control.evaluate("""el => {
+      const rect = el.getBoundingClientRect()
+      return el.dataset.line === 'A' && rect.top >= $('factory').getBoundingClientRect().bottom
+        && rect.bottom <= innerHeight && el.innerText.includes('지금 눌러요')
+    }""")
+    control.tap()
     wait("state.g.lines[0].stage===4")
+    assert h.evaluate("state.g.hits===1 && state.g.tries===1")
     log("precision", h.evaluate("[state.g.hits,state.g.tries]"))
     tap(3, "PACK_A")
     wait('state.g.ps[3].h[0]==="A"')

@@ -38,6 +38,20 @@ def run(page):
             page.wait_for_timeout(800)
             assert page.evaluate("state.g.lines[0].progress===40")
             assert page.locator(".meter.sweet").is_visible()
+            control = page.locator("#pressControl")
+            assert control.is_enabled() and "지금 눌러요" in control.inner_text()
+            for width, height in [(320, 568), (844, 390), (1366, 768), (390, 844)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                assert control.evaluate("""button=>{
+                    const screen=$('factory').getBoundingClientRect()
+                    const box=button.getBoundingClientRect()
+                    const bar=button.querySelector('.meter').getBoundingClientRect()
+                    const msg=button.querySelector('strong').getBoundingClientRect()
+                    return box.top>=screen.bottom && box.bottom<=innerHeight &&
+                      box.x>=0 && box.right<=innerWidth && bar.width>=100 &&
+                      bar.right<=msg.left && msg.right<=box.right &&
+                      button.contains(document.elementFromPoint(bar.x+bar.width/2,bar.y+5))
+                }"""), (width, height)
         if step == 7:
             page.set_viewport_size({"width": 844, "height": 390})
         if step == 9:

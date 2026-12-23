@@ -126,3 +126,59 @@ assert.ok(E.path({ x: 5.92, y: 6.5 }, 'TRUCK')[0][0] > 5.92)
 console.log(
   'PASS · three independent teammate routes, turns, work, spectating, pause',
 )
+// Even on a constant frame rate, packet jitter must not make a straight
+// walk speed up and slow down. Deliver one snapshot every four game ticks,
+// with 0-140ms of extra delay, then observe the same walk at 60 Hz.
+function jitterWalk(auto) {
+  const team = data()
+  team.a = 0
+  team.viaRelay = true
+  const actor = team.g.ps[1]
+  actor.bot = false
+  actor.y = 8.5
+  if (auto) actor.auto = 'TRUCK'
+  const relay = new Team()
+  const arrivals = [
+    50, 120, 0, 110, 60, 140, 5, 100, 0, 130, 50, 10, 110, 0, 95, 50, 130, 10,
+  ]
+  let next = 0,
+    before
+  const errors = []
+  for (let frame = 0; frame < 210; frame++) {
+    now = frame * (1000 / 60)
+    if (next < arrivals.length && now >= next * 200 + arrivals[next]) {
+      team.g.t = next * 4
+      actor.x = 3.5 + team.g.t * 0.2
+      const cell = Math.floor(actor.x - 0.5) + 1 + 24 * 8
+      team.tracks = [
+        null,
+        auto
+          ? [cell, cell + 1, cell + 2, cell + 3, cell + 4, cell + 5]
+          : [1, 0],
+        [],
+        [],
+      ]
+      relay.update(team)
+      next++
+    }
+    const point = relay.sample(1, now)
+    if (before) errors.push(Math.abs((point.x - before.x) * 60 - 4) / 4)
+    before = point
+  }
+  const variation = errors.reduce((s, e) => s + e, 0) / errors.length
+  assert.ok(variation < 0.06, 'visible speed varied during a constant walk')
+  assert.ok(Math.max(...errors) < 0.25)
+  // No unlimited movement on a broken connection.
+  for (const dt of [1000, 3000])
+    assert.deepEqual(relay.sample(1, now + dt), relay.sample(1, now + 900))
+  console.log(
+    'Jitter ·',
+    auto ? 'route' : 'keyboard',
+    'mean speed error',
+    (variation * 100).toFixed(2) + '%',
+    'max',
+    (Math.max(...errors) * 100).toFixed(2) + '%',
+  )
+}
+jitterWalk(true)
+jitterWalk(false)

@@ -1,3 +1,19 @@
+// Estimate when this simulation tick normally arrives. A packet that is
+// 90 ms late represents 90 ms older positions. Advance along the confirmed
+// route by that amount instead of slowing down, then racing to catch up.
+class MotionClock {
+  drift(tick, now) {
+    const phase = now - tick * 50
+    if (this.phase == null || Math.abs(phase - this.phase) > 450)
+      this.phase = phase
+    else {
+      const drift = phase - this.phase
+      this.phase += Math.max(-10, Math.min(6, drift * 0.08))
+    }
+    return Math.max(-120, Math.min(180, phase - this.phase))
+  }
+}
+
 class MotionPath {
   copy(x, y) {
     return { x, y, dx: 0, dy: 0, h: [], queue: [], idle: 0 }
@@ -60,6 +76,7 @@ class LocalMotion extends MotionPath {
     super()
     this.serial = 0
     this.rtt = 80
+    this.clock = new MotionClock()
   }
   input(m) {
     if (!this.state || !['go', 'use', 'move', 'dash'].includes(m.op)) return
@@ -87,10 +104,12 @@ class LocalMotion extends MotionPath {
     const now = performance.now()
     if (!s.g || s.phase !== 'work' || s.paused || s.resume || !s.nav) {
       this.state = this.waiting = this.samples = this.axis = null
+      this.clock.phase = null
       return
     }
     this.state = s
     const [trace, dx, dy, route] = s.nav
+    const drift = this.clock.drift(s.g.t, now)
     const p = s.g.ps[s.b]
     if (this.waiting) {
       const age = now - this.waiting.at
@@ -117,7 +136,7 @@ class LocalMotion extends MotionPath {
         route: route.slice(),
       }
     }
-    this.plan(player, now, this.rtt, current)
+    this.plan(player, now, Math.max(0, this.rtt + drift), current)
   }
 }
 
@@ -137,6 +156,7 @@ class TeamMotion {
       s.resume
     ) {
       this.paths = []
+      this.clock = null
       return
     }
     if (
@@ -144,8 +164,13 @@ class TeamMotion {
       this.code !== s.code ||
       this.shift !== s.shift ||
       s.g.t < this.tick
-    )
+    ) {
       this.paths = []
+      this.clock = null
+    }
+    this.clock ??= new MotionClock()
+    const base = s.teacher ? 0 : s.viaRelay ? 45 : 20
+    const lead = Math.max(0, base + this.clock.drift(s.g.t, now))
     this.team = s.a
     this.code = s.code
     this.shift = s.shift
@@ -178,13 +203,7 @@ class TeamMotion {
         ;[actor.dx, actor.dy] = track
       }
       // Shorter cap for manual input, so a disconnected player stops.
-      path.plan(
-        actor,
-        now,
-        s.teacher ? 0 : s.viaRelay ? 45 : 20,
-        current,
-        actor.auto ? 18 : 8,
-      )
+      path.plan(actor, now, lead, current, actor.auto ? 18 : 8)
     }
   }
   sample(i, now) {
