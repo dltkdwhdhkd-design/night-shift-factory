@@ -1,0 +1,2215 @@
+window.FactoryLink=(()=>{
+const E=(()=>{const map = {
+  "width": 24,
+  "height": 14,
+  "origin": "왼쪽 위 (0,0), 오른쪽과 아래가 양수, 칸 중심은 두 축에 0.5씩 더한다.",
+  "tilePx": 48,
+  "solid": "공장격자.csv에서 마침표 이외의 모든 값. 기름과 캐릭터는 고정물이 아니다.",
+  "devices": [
+    {
+      "x": 1,
+      "y": 3,
+      "id": "P",
+      "label": "판재"
+    },
+    {
+      "x": 1,
+      "y": 6,
+      "id": "G",
+      "label": "기어"
+    },
+    {
+      "x": 1,
+      "y": 10,
+      "id": "C",
+      "label": "전지"
+    },
+    {
+      "x": 11,
+      "y": 6,
+      "id": "GEN",
+      "label": "충전"
+    },
+    {
+      "x": 14,
+      "y": 7,
+      "id": "COOL",
+      "label": "냉각"
+    },
+    {
+      "x": 12,
+      "y": 2,
+      "id": "FUSE",
+      "label": "차단"
+    },
+    {
+      "x": 19,
+      "y": 6,
+      "id": "BOX_S",
+      "label": "일반"
+    },
+    {
+      "x": 19,
+      "y": 7,
+      "id": "BOX_H",
+      "label": "완충"
+    },
+    {
+      "x": 22,
+      "y": 6,
+      "id": "TRUCK",
+      "label": "출고"
+    },
+    {
+      "x": 5,
+      "y": 4,
+      "id": "IN_A",
+      "label": "투입"
+    },
+    {
+      "x": 6,
+      "y": 4,
+      "id": "FEED_A",
+      "label": ""
+    },
+    {
+      "x": 7,
+      "y": 4,
+      "id": "FEED_A",
+      "label": ""
+    },
+    {
+      "x": 8,
+      "y": 4,
+      "id": "PRESS_A",
+      "label": "금형"
+    },
+    {
+      "x": 9,
+      "y": 4,
+      "id": "BODY_A",
+      "label": ""
+    },
+    {
+      "x": 10,
+      "y": 4,
+      "id": "POWER_A",
+      "label": "전원"
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "id": "BELT_A",
+      "label": ""
+    },
+    {
+      "x": 12,
+      "y": 4,
+      "id": "BELT_A",
+      "label": ""
+    },
+    {
+      "x": 13,
+      "y": 4,
+      "id": "FIX_A",
+      "label": "수리"
+    },
+    {
+      "x": 14,
+      "y": 4,
+      "id": "BELT_A",
+      "label": ""
+    },
+    {
+      "x": 15,
+      "y": 4,
+      "id": "BELT_A",
+      "label": ""
+    },
+    {
+      "x": 16,
+      "y": 4,
+      "id": "PACK_A",
+      "label": "포장"
+    },
+    {
+      "x": 5,
+      "y": 9,
+      "id": "IN_B",
+      "label": "투입"
+    },
+    {
+      "x": 6,
+      "y": 9,
+      "id": "FEED_B",
+      "label": ""
+    },
+    {
+      "x": 7,
+      "y": 9,
+      "id": "FEED_B",
+      "label": ""
+    },
+    {
+      "x": 8,
+      "y": 9,
+      "id": "PRESS_B",
+      "label": "금형"
+    },
+    {
+      "x": 9,
+      "y": 9,
+      "id": "BODY_B",
+      "label": ""
+    },
+    {
+      "x": 10,
+      "y": 9,
+      "id": "POWER_B",
+      "label": "전원"
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "id": "BELT_B",
+      "label": ""
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "id": "BELT_B",
+      "label": ""
+    },
+    {
+      "x": 13,
+      "y": 9,
+      "id": "FIX_B",
+      "label": "수리"
+    },
+    {
+      "x": 14,
+      "y": 9,
+      "id": "BELT_B",
+      "label": ""
+    },
+    {
+      "x": 15,
+      "y": 9,
+      "id": "BELT_B",
+      "label": ""
+    },
+    {
+      "x": 16,
+      "y": 9,
+      "id": "PACK_B",
+      "label": "포장"
+    }
+  ],
+  "legend": {
+    "label": "빈 문자열은 조작 불가",
+    "FIX": "벨트 중 사고 때만 수리 가능한 칸",
+    "좌표 범위": "x1,y1,x2,y2 양끝 포함"
+  },
+  "spawn": [
+    {
+      "role": "운반",
+      "x": 3,
+      "y": 6
+    },
+    {
+      "role": "가공",
+      "x": 8,
+      "y": 6
+    },
+    {
+      "role": "정비",
+      "x": 12,
+      "y": 7
+    },
+    {
+      "role": "출고",
+      "x": 18,
+      "y": 6
+    }
+  ],
+  "oilW": [
+    2,
+    5,
+    4,
+    8
+  ],
+  "oilE": [
+    17,
+    5,
+    18,
+    8
+  ]
+}
+,
+  R = {
+  "version": "1.0",
+  "units": "시간은 초, 좌표는 칸, 속도는 칸/초, ms는 밀리초, 틱은 0.05초. 닫힌 구간은 양끝을 포함한다.",
+  "room": {
+    "teacher": 1,
+    "maxTeams": 8,
+    "seatsPerTeam": 4,
+    "defaultTeams": 4,
+    "codeDigits": 4,
+    "nicknameLength": [
+      2,
+      8
+    ],
+    "roleOrder": [
+      "운반",
+      "가공",
+      "정비",
+      "출고"
+    ],
+    "defaultRotation": true,
+    "watchInterval": 8
+  },
+  "clock": {
+    "ticksPerSecond": 20,
+    "countdown": 3,
+    "full": {
+      "shifts": [
+        1,
+        2,
+        3
+      ],
+      "work": 180,
+      "vote": 25,
+      "total": 599
+    },
+    "quick": {
+      "shifts": [
+        2
+      ],
+      "work": 180,
+      "vote": 0,
+      "total": 183
+    },
+    "practice": {
+      "work": 120,
+      "countdown": 0,
+      "A": "D",
+      "B": "R",
+      "open": [
+        0,
+        30
+      ],
+      "deadline": false,
+      "firstJamA": 60,
+      "botRepairWait": 8,
+      "raiseHeatAt": 75,
+      "heatMin": 85,
+      "hintAfter": 8
+    },
+    "firstA": 0,
+    "firstB": 6,
+    "change": 2,
+    "minNewOrderTime": 12,
+    "resume": 3
+  },
+  "movement": {
+    "speed": 4,
+    "bodyRadius": 0.3,
+    "reach": 1.55,
+    "dashDistance": 1.6,
+    "dashDuration": 0.2,
+    "dashCooldown": 4,
+    "oilMultiplier": 0.55,
+    "returnHold": 0.7,
+    "idleProductRecall": 8,
+    "pingLifetime": 3,
+    "pingCooldown": 2
+  },
+  "materials": {
+    "P": "판재",
+    "G": "기어",
+    "C": "전지",
+    "PACK": "설비용 충전팩",
+    "S": "일반 상자",
+    "H": "완충 상자"
+  },
+  "recipes": [
+    {
+      "id": "D",
+      "label": "오리",
+      "mold": 1,
+      "P": 1,
+      "G": 1,
+      "C": 0,
+      "box": "S",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 100
+    },
+    {
+      "id": "R",
+      "label": "로봇",
+      "mold": 2,
+      "P": 1,
+      "G": 0,
+      "C": 1,
+      "box": "H",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 100
+    },
+    {
+      "id": "V",
+      "label": "자동차",
+      "mold": 3,
+      "P": 1,
+      "G": 2,
+      "C": 0,
+      "box": "S",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 135
+    },
+    {
+      "id": "K",
+      "label": "로켓",
+      "mold": 4,
+      "P": 1,
+      "G": 1,
+      "C": 1,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 135
+    }
+  ],
+  "shifts": [
+    {
+      "shift": 1,
+      "A": "DRDRRD",
+      "B": "RDRDDR",
+      "lightSeconds": 50,
+      "heavySeconds": 56,
+      "events": [
+        {
+          "atSecond": 40,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 90,
+          "event": "oilW"
+        },
+        {
+          "atSecond": 140,
+          "event": "power"
+        }
+      ]
+    },
+    {
+      "shift": 2,
+      "A": "VDRKRD",
+      "B": "RKDVDR",
+      "lightSeconds": 45,
+      "heavySeconds": 51,
+      "events": [
+        {
+          "atSecond": 30,
+          "event": "oilE"
+        },
+        {
+          "atSecond": 65,
+          "event": "jamB"
+        },
+        {
+          "atSecond": 100,
+          "event": "power"
+        },
+        {
+          "atSecond": 138,
+          "event": "jamA"
+        }
+      ]
+    },
+    {
+      "shift": 3,
+      "A": "KVDRVK",
+      "B": "VRKDKV",
+      "lightSeconds": 40,
+      "heavySeconds": 46,
+      "events": [
+        {
+          "atSecond": 24,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 55,
+          "event": "oilW"
+        },
+        {
+          "atSecond": 63,
+          "event": "power"
+        },
+        {
+          "atSecond": 96,
+          "event": "jamB"
+        },
+        {
+          "atSecond": 125,
+          "event": "oilE"
+        },
+        {
+          "atSecond": 133,
+          "event": "jamA"
+        },
+        {
+          "atSecond": 158,
+          "event": "power"
+        }
+      ]
+    }
+  ],
+  "production": {
+    "rawSlots": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "packsPerOrder": 1,
+    "defaultMold": 1,
+    "press": 4,
+    "precisionEarliest": 0.5,
+    "operatorWindow": [
+      1.4,
+      2.6
+    ],
+    "defaultWindow": [
+      1.6,
+      2.4
+    ],
+    "belt": 2,
+    "charge": {
+      "정비": 1.5,
+      "기타": 2.4
+    },
+    "cool": {
+      "정비": 1.6,
+      "기타": 2.6
+    },
+    "wrap": {
+      "출고": 1.2,
+      "기타": 2
+    }
+  },
+  "heat": {
+    "initial": 0,
+    "cap": 100,
+    "warning": 70,
+    "urgent": 90,
+    "lockAt": 100,
+    "unlockAtOrBelow": 60,
+    "coolDown": 40,
+    "coolReuse": 6,
+    "passivePerSecond": 1
+  },
+  "incidents": {
+    "warnBefore": 5,
+    "jam": {
+      "정비": 1.8,
+      "기타": 3,
+      "auto": 22
+    },
+    "power": {
+      "정비": 2.5,
+      "기타": 4,
+      "auto": 18
+    },
+    "oil": {
+      "정비": 1.5,
+      "기타": 2.5,
+      "auto": 20
+    }
+  },
+  "score": {
+    "timeFactor": 20,
+    "roundTimeBonus": "floor",
+    "precision": 15,
+    "streakStep": 5,
+    "streakCapCount": 5,
+    "lost": 20,
+    "shiftFloor": 0,
+    "tieBreak": [
+      "점수 내림",
+      "출고 내림",
+      "만료 오름",
+      "정밀 성공 내림",
+      "공동 순위"
+    ]
+  },
+  "upgrades": {
+    "choose": 1,
+    "stack": false,
+    "priority": [
+      "U3",
+      "U1",
+      "U5",
+      "U4",
+      "U6",
+      "U2"
+    ],
+    "U1": {
+      "학생 속도": 4.6,
+      "도우미 속도": 3.91
+    },
+    "U2": {
+      "구간 양끝 확장": 0.2
+    },
+    "U3": {
+      "발열 감소": 6
+    },
+    "U4": {
+      "이송": 1.2
+    },
+    "U5": {
+      "출고": 0.8,
+      "기타": 1.4
+    },
+    "U6": {
+      "복구 시간 감소": 0.6
+    }
+  },
+  "assistant": {
+    "think": 0.3,
+    "speed": 3.4,
+    "helpAfter": 3,
+    "reserve": 2,
+    "precision": false,
+    "vote": false,
+    "dash": false
+  },
+  "network": {
+    "snapshotHz": 10,
+    "summaryHz": 1,
+    "moveKeepaliveHz": 10,
+    "interpolationMs": 100,
+    "smallErrorLimit": 0.5,
+    "blendMs": 100,
+    "maxRewindTicks": 3,
+    "heartbeat": 2,
+    "stopMoving": 0.35,
+    "disconnect": 6,
+    "seatReserve": 120,
+    "teacherTimeout": 600,
+    "roomIdle": 3600,
+    "closeWarning": 300,
+    "checkpoint": 5
+  }
+}
+
+const devices = Object.fromEntries(
+  map.devices.filter((d) => d.label).map((d) => [d.id, [d.x + 0.5, d.y + 0.5]]),
+)
+for (const k of ['oilW', 'oilE']) devices[k] = [map[k][0] + 0.5, 6.5]
+const blocks = new Set(map.devices.map((d) => d.y * 24 + d.x))
+const wall = (x, y) =>
+  x < 1 ||
+  x >= 23 ||
+  y < 1 ||
+  y >= 13 ||
+  blocks.has(Math.floor(y) * 24 + Math.floor(x))
+const oil = (p, k) =>
+  map[k] && p.x >= map[k][0] && p.x < map[k][2] + 1 && p.y >= 5 && p.y < 9
+function reach(p, id) {
+  if (id.startsWith('oil')) return oil(p, id)
+  const [x, y] = devices[id],
+    dx = x - p.x,
+    dy = y - p.y
+  if (Math.hypot(dx, dy) > 1.55001) return false
+  for (let i = 1; i < 20; i++) {
+    let a = p.x + (i * dx) / 20,
+      b = p.y + (i * dy) / 20
+    if (Math.floor(a) === Math.floor(x) && Math.floor(b) === Math.floor(y))
+      return true
+    if (wall(a, b)) return false
+  }
+  return true
+}
+function path(p, id) {
+  const start = Math.floor(p.y) * 24 + Math.floor(p.x),
+    q = [start],
+    prev = new Map([[start, null]])
+  for (const n of q) {
+    let x = (n % 24) + 0.5,
+      y = Math.floor(n / 24) + 0.5
+    if (reach({ x, y }, id)) {
+      let a = []
+      for (let k = n; k !== null; k = prev.get(k))
+        a.unshift([(k % 24) + 0.5, Math.floor(k / 24) + 0.5])
+      return a
+    }
+    for (const m of [n - 1, n + 1, n - 24, n + 24])
+      if (!prev.has(m) && !wall(m % 24, Math.floor(m / 24))) {
+        q.push(m)
+        prev.set(m, n)
+      }
+  }
+  return []
+}
+const incident = {
+  FUSE: 'power',
+  FIX_A: 'jamA',
+  FIX_B: 'jamB',
+  oilW: 'oilW',
+  oilE: 'oilE',
+}
+const raw = ['P', 'G', 'C'],
+  product = (p) => ['A', 'B'].includes(p.h[0])
+function create(shift, up, rotation, practice = false) {
+  const g = {
+    shift,
+    practice,
+    up,
+    t: 0,
+    heat: 0,
+    lock: false,
+    cool: 0,
+    events: {},
+    lines: [],
+    ps: [],
+    points: 0,
+    streak: 0,
+    best: 0,
+    ships: 0,
+    lost: 0,
+    hits: 0,
+    tries: 0,
+    wait: Array(9).fill(0),
+    hot: 0,
+    pings: [],
+    log: [],
+    bots: 0,
+  }
+  for (let i = 0; i < 4; i++) {
+    let role = (i + rotation) % 4,
+      s = map.spawn[role]
+    g.ps.push({
+      i,
+      role,
+      x: s.x + 0.5,
+      y: s.y + 0.5,
+      h: [],
+      dx: 0,
+      dy: 0,
+      fx: 0,
+      fy: 1,
+      dash: 0,
+      cd: 0,
+      ret: 0,
+      idle: 0,
+      stats: Array(10).fill(0),
+      ai: Array(10).fill(0),
+      queue: [],
+      ping: 0,
+    })
+  }
+  g.lines = ['A', 'B'].map((id, i) => ({
+    id,
+    n: 0,
+    stage: 0,
+    m: 1,
+    next: i * (practice ? 600 : 120),
+  }))
+  open(g, g.lines[0])
+  return g
+}
+function open(g, l) {
+  let r = R.shifts[g.shift - 1],
+    seq = g.practice ? (l.id === 'A' ? 'D' : 'R') : r[l.id],
+    toy = R.recipes.find((v) => v.id === seq[l.n % seq.length])
+  let limit = (toy.weight === 'heavy' ? r.heavySeconds : r.lightSeconds) * 20
+  Object.assign(l, {
+    n: l.n + 1,
+    uid: l.id + (l.n + 1),
+    toy,
+    nextToy: seq[(l.n + 1) % seq.length],
+    limit,
+    end: g.practice ? null : g.t + limit,
+    stage: 1,
+    need: raw.flatMap((k) => Array(toy[k]).fill(k)),
+    power: false,
+    box: false,
+    hit: null,
+    op: -1,
+    progress: 0,
+    owner: -1,
+  })
+}
+const line = (g, id) => g.lines.find((l) => id.endsWith('_' + l.id))
+const ready = (l) =>
+  l.stage === 1 && !l.need.length && l.power && l.m === l.toy.mold
+const heat = (g, l) => l.toy.heat - (g.up.includes(3) ? 6 : 0)
+const busy = (g, id) => g.ps.some((p) => p.job?.id === id)
+function message(g, p, s) {
+  p.msg = s
+  p.until = g.t + 40
+}
+function log(g, s) {
+  g.log.unshift([g.t, s])
+  g.log.length = Math.min(g.log.length, 4)
+}
+function recall(g, p) {
+  if (product(p)) {
+    let l = g.lines.find((l) => l.id === p.h[0])
+    l.stage = 5
+    l.owner = -1
+    p.h = []
+  }
+}
+function reset(p) {
+  Object.assign(p, {
+    dx: 0,
+    dy: 0,
+    dash: 0,
+    job: null,
+    auto: null,
+    ret: 0,
+    queue: [],
+    holding: false,
+  })
+}
+function valid(g, p, id) {
+  let l = line(g, id),
+    h = p.h[0],
+    empty = !h
+  if (incident[id]) return !!g.events[incident[id]] && empty
+  if (raw.includes(id))
+    return empty || (p.role === 0 && raw.includes(h) && p.h.length === 1)
+  if (id.startsWith('BOX')) return empty
+  if (id === 'TRUCK') return product(p)
+  if (id === 'GEN' || id === 'COOL')
+    return empty && !g.events.power && (id === 'GEN' || (g.heat > 0 && !g.cool))
+  if (!l?.stage) return false
+  if (id.startsWith('IN'))
+    return l.stage === 1 && p.h.some((k) => l.need.includes(k))
+  if (id.startsWith('POWER')) return l.stage === 1 && !l.power && h === 'PACK'
+  if (id.startsWith('PACK'))
+    return empty
+      ? l.stage === 5 || (l.stage === 4 && l.box)
+      : !l.box && h === l.toy.box
+  if (id.startsWith('PRESS'))
+    return l.stage === 2
+      ? l.op === p.i && l.hit === null
+      : empty && ready(l) && !g.lock && !g.events.power
+  return false
+}
+function target(g, p) {
+  let candidates = Object.keys(devices).filter(
+    (id) => reach(p, id) && (!incident[id] || g.events[incident[id]]),
+  )
+  function rank(id) {
+    let [x, y] = devices[id],
+      dx = x - p.x,
+      dy = y - p.y,
+      d = Math.hypot(dx, dy)
+    return (
+      (valid(g, p, id)
+        ? id.startsWith('PRESS') && line(g, id).stage === 2
+          ? 0
+          : p.h.length && !raw.includes(id)
+            ? 1
+            : incident[id]
+              ? 2
+              : 3
+        : 4) *
+        10 -
+      (dx * p.fx + dy * p.fy) / (d || 1) +
+      d * 0.001
+    )
+  }
+  return candidates.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))[0]
+}
+function mark(p, i, n = 1) {
+  ;(p.bot ? p.ai : p.stats)[i] += n
+}
+function job(g, p, id, sec) {
+  if (busy(g, id)) return message(g, p, '다른 작업자가 사용 중')
+  p.job = { id, left: Math.round(sec * 20), total: Math.round(sec * 20) }
+}
+function use(g, p, id, uid, mold) {
+  if (p.job) {
+    p.job = null
+    return
+  }
+  if (!Object.hasOwn(devices, id) || !reach(p, id))
+    return message(g, p, '설비 가까이 이동하세요')
+  let l = line(g, id),
+    h = p.h[0],
+    tech = p.role === 2
+  if (l && uid !== l.uid) return message(g, p, '주문이 바뀌었어요')
+  if (mold && id.startsWith('PRESS') && l.stage === 1) {
+    l.m = mold
+    return
+  }
+  if (!valid(g, p, id)) {
+    let reason = h ? '짐 확인 · R 길게 반납' : '지금 사용할 수 없어요'
+    if (l && !l.stage) reason = '다음 주문 대기'
+    else if (id.startsWith('PRESS'))
+      reason =
+        l.stage !== 1
+          ? '가공 중이거나 완료됨'
+          : h
+            ? '빈손으로 가동하세요'
+            : g.lock
+              ? '냉각이 필요해요'
+              : g.events.power
+                ? '정전 중'
+                : l.m !== l.toy.mold
+                  ? '숫자 ' + l.toy.mold + '번으로 금형 변경'
+                  : l.need.length
+                    ? '원료 부족'
+                    : '충전팩 필요'
+    else if (id.startsWith('PACK'))
+      reason = l.box
+        ? '제품 도착 대기'
+        : (l.toy.box === 'H' ? '완충' : '일반') + ' 상자 필요'
+    message(g, p, reason)
+    return
+  }
+  p.ret = 0
+  p.holding = false
+  p.idle = 0
+  if (incident[id]) {
+    let s =
+      id === 'FUSE' ? [2.5, 4] : id.startsWith('FIX') ? [1.8, 3] : [1.5, 2.5]
+    job(g, p, id, s[tech ? 0 : 1] - (g.up.includes(6) ? 0.6 : 0))
+  } else if (raw.includes(id)) p.h.push(id)
+  else if (id.startsWith('BOX')) p.h.push(id.at(-1))
+  else if (id === 'GEN') job(g, p, id, tech ? 1.5 : 2.4)
+  else if (id === 'COOL') job(g, p, id, tech ? 1.6 : 2.6)
+  else if (id.startsWith('IN'))
+    p.h = p.h.filter((k) => {
+      let j = l.need.indexOf(k)
+      if (j < 0) return true
+      l.need.splice(j, 1)
+      mark(p, 1)
+      return false
+    })
+  else if (id.startsWith('POWER')) {
+    l.power = true
+    p.h = []
+    mark(p, 4)
+  } else if (id.startsWith('PRESS')) {
+    if (l.stage === 1) {
+      l.stage = 2
+      l.op = p.i
+      l.power = false
+      mark(p, 2)
+    } else if (!p.bot && !g.events.power && l.progress >= 10) {
+      let v = l.progress - Math.min(3, p.lag || 0)
+      if (v < 10) return
+      l.hit =
+        Math.abs(v - 40) <= (p.role === 1 ? 12 : 8) + (g.up.includes(2) ? 4 : 0)
+      g.tries++
+      mark(p, 9)
+      if (l.hit) {
+        g.hits++
+        mark(p, 3)
+      }
+      message(g, p, l.hit ? '★ 정밀 성공' : '정밀 구간 밖')
+    }
+  } else if (id.startsWith('PACK')) {
+    if (h) {
+      p.h = []
+      l.box = true
+    } else if (l.stage === 5) {
+      l.stage = 6
+      l.owner = p.i
+      p.h = [l.id]
+    } else
+      job(
+        g,
+        p,
+        id,
+        g.up.includes(5) ? (p.role === 3 ? 0.8 : 1.4) : p.role === 3 ? 1.2 : 2,
+      )
+  } else if (id === 'TRUCK') {
+    let o = g.lines.find((x) => x.id === h)
+    if (o.stage === 6 && o.owner === p.i) o.ship = true
+  }
+}
+function finish(g, p) {
+  let id = p.job.id
+  p.job = null
+  if (id === 'GEN') p.h = ['PACK']
+  else if (id === 'COOL') {
+    g.heat = Math.max(0, g.heat - 40)
+    g.cool = 120
+    mark(p, 5)
+  } else if (incident[id]) {
+    if (g.events[incident[id]]) {
+      delete g.events[incident[id]]
+      mark(p, 6)
+      log(g, '수리 완료')
+    }
+  } else {
+    let l = line(g, id)
+    l.stage = 6
+    l.owner = p.i
+    p.h = [l.id]
+    p.idle = 0
+    mark(p, 7)
+  }
+}
+function close(g, l) {
+  if (l.ship) {
+    let points = g.practice
+      ? 0
+      : l.toy.basePoints +
+        Math.floor((20 * (l.end - g.t)) / l.limit) +
+        (l.hit ? 15 : 0) +
+        5 * Math.min(5, g.streak)
+    g.points += points
+    g.best = Math.max(g.best, ++g.streak)
+    g.ships++
+    mark(g.ps[l.owner], 8)
+    log(
+      g,
+      l.id +
+        ' ' +
+        l.toy.label +
+        ' 출고 ' +
+        (g.practice ? '완료' : '+' + points),
+    )
+  } else {
+    g.lost++
+    g.streak = 0
+    g.points = Math.max(0, g.points - 20)
+    log(g, l.id + ' 주문 만료')
+  }
+  for (let p of g.ps) {
+    if (p.h[0] === l.id) p.h = []
+    if (p.job?.id === 'PACK_' + l.id) p.job = null
+  }
+  l.ship = false
+  l.stage = 0
+  l.next = g.t + 40
+}
+function goal(g, p) {
+  let h = p.h[0],
+    ls = g.lines.filter((l) => l.stage).sort((a, b) => a.end - b.end),
+    jobs = ls.filter((l) => l.stage === 1)
+  if (product(p)) return 'TRUCK'
+  if (raw.includes(h) || (!h && p.role === 0)) {
+    for (let l of jobs) {
+      let need = l.need.slice(),
+        matched = false
+      for (let k of p.h)
+        if (need.includes(k)) {
+          need.splice(need.indexOf(k), 1)
+          matched = true
+        }
+      if (need.length && valid(g, p, need[0]) && (!h || matched)) return need[0]
+      if (matched) return 'IN_' + l.id
+    }
+  }
+  if (h) {
+    for (let l of ls)
+      for (let k of ['IN_', 'PACK_', 'POWER_'])
+        if (valid(g, p, k + l.id)) return k + l.id
+    return 'return'
+  }
+  let fixes = Object.keys(incident).filter(
+    (id) =>
+      valid(g, p, id) &&
+      !busy(g, id) &&
+      !(g.practice && id === 'FIX_A' && g.t < 1360),
+  )
+  let pending =
+    g.heat + ls.reduce((a, l) => a + (l.stage === 2 ? heat(g, l) : 0), 0)
+  let risk = jobs.some((l) => pending + heat(g, l) >= 100)
+  let cool = valid(g, p, 'COOL') && !busy(g, 'COOL')
+  if (p.role === 1) {
+    for (let l of jobs) {
+      if (l.m !== l.toy.mold) return 'PRESS_' + l.id
+      if (ready(l) && !g.events.power && !g.lock && pending + heat(g, l) < 100)
+        return 'PRESS_' + l.id
+    }
+    if ((g.lock || risk) && cool && p.idle >= 80) return 'COOL'
+  }
+  if (p.role === 2) {
+    if (fixes.includes('FUSE')) return 'FUSE'
+    if (cool && (g.lock || risk)) return 'COOL'
+    for (let l of ls)
+      if (l.stage === 3 && fixes.includes('FIX_' + l.id)) return 'FIX_' + l.id
+    if (jobs.some((l) => !l.power) && valid(g, p, 'GEN') && !busy(g, 'GEN'))
+      return 'GEN'
+    if (fixes.length) return fixes[0]
+    if (cool && g.heat >= 70) return 'COOL'
+  }
+  if (p.role === 3) {
+    for (let n of [5, 4])
+      for (let l of ls)
+        if (
+          l.stage === n &&
+          valid(g, p, 'PACK_' + l.id) &&
+          !busy(g, 'PACK_' + l.id)
+        )
+          return 'PACK_' + l.id
+    for (let l of ls) if (!l.box) return 'BOX_' + l.toy.box
+  }
+  if (p.idle >= 60) {
+    let request = g.pings.find(
+      (q) => valid(g, p, q.id) && !busy(g, q.id) && !incident[q.id],
+    )
+    if (request) return request.id
+    if (fixes.length) return fixes[0]
+    if (!g.practice) {
+      let l = jobs.find(
+        (l) =>
+          l.need.length &&
+          !g.ps.some(
+            (a) =>
+              a.h.some((k) => l.need.includes(k)) || a.auto?.id === l.need[0],
+          ),
+      )
+      if (l) return l.need[0]
+      l = ls.find(
+        (l) =>
+          !l.box &&
+          !g.ps.some(
+            (a) => a.h[0] === l.toy.box || a.auto?.id === 'BOX_' + l.toy.box,
+          ),
+      )
+      if (l) return 'BOX_' + l.toy.box
+    }
+  }
+}
+function go(g, p, id, uid) {
+  if (!Object.hasOwn(devices, id)) return
+  p.auto = { id, uid, route: path(p, id) }
+  p.dx = p.dy = 0
+  p.holding = false
+  p.job = null
+}
+function walk(p, x, y) {
+  for (let a = Math.floor(x - 0.3); a <= Math.floor(x + 0.3); a++)
+    for (let b = Math.floor(y - 0.3); b <= Math.floor(y + 0.3); b++) {
+      if (
+        wall(a, b) &&
+        Math.hypot(
+          Math.max(a - x, 0, x - a - 1),
+          Math.max(b - y, 0, y - b - 1),
+        ) < 0.29999
+      )
+        return false
+    }
+  p.x = x
+  p.y = y
+  return true
+}
+function move(g, p) {
+  p.idle++
+  if (p.cd) p.cd--
+  if (p.ping) p.ping--
+  if (p.bot && !p.job && g.t % 6 === 1) {
+    let id = goal(g, p)
+    p.holding = id === 'return'
+    if (!id || p.holding) p.auto = null
+    else if (p.auto?.id !== id || p.auto.uid !== line(g, id)?.uid)
+      go(g, p, id, line(g, id)?.uid)
+  }
+  let dx = p.dx,
+    dy = p.dy,
+    speed = ((g.up.includes(1) ? 4.6 : 4) * (p.bot ? 0.85 : 1)) / 20
+  let oily = () => ['oilW', 'oilE'].some((k) => g.events[k] && oil(p, k))
+  if (p.auto && !p.bot) {
+    let id = p.auto.id,
+      l = line(g, id)
+    if (
+      (l && p.auto.uid !== l.uid) ||
+      busy(g, id) ||
+      (id.startsWith('PRESS') && l.stage === 2)
+    ) {
+      p.auto = null
+      message(g, p, '대상이 바뀌었어요')
+    }
+  }
+  if (p.auto) {
+    let { route, id, uid } = p.auto
+    if (reach(p, id)) {
+      p.auto = null
+      let l = line(g, id)
+      p.queue.push({
+        id,
+        uid,
+        mold:
+          p.bot &&
+          id.startsWith('PRESS') &&
+          l?.stage === 1 &&
+          l.m !== l.toy.mold
+            ? l.toy.mold
+            : 0,
+      })
+    } else {
+      while (
+        route.length &&
+        Math.hypot(route[0][0] - p.x, route[0][1] - p.y) < 0.01
+      )
+        route.shift()
+      if (!route.length) p.auto = null
+      else {
+        dx = route[0][0] - p.x
+        dy = route[0][1] - p.y
+        speed = Math.min(speed, Math.hypot(dx, dy))
+      }
+    }
+  }
+  let d = Math.hypot(dx, dy)
+  if (d) {
+    p.fx = dx / d
+    p.fy = dy / d
+  }
+  if (p.boost && !p.cd && !oily()) {
+    p.dash = 4
+    p.cd = 80
+    p.dashX = p.fx
+    p.dashY = p.fy
+  }
+  p.boost = false
+  if (d || p.dash) {
+    p.job = null
+    p.ret = 0
+    let dash = p.dash > 0
+    if (dash) {
+      p.fx = p.dashX
+      p.fy = p.dashY
+      p.dash--
+      speed = 0.4
+    } else if (oily()) speed *= 0.55
+    let x = p.x,
+      y = p.y
+    for (let i = 0; i < 4; i++) {
+      if (dash) {
+        if (
+          !walk(p, p.x + (p.fx * speed) / 4, p.y + (p.fy * speed) / 4) ||
+          oily()
+        ) {
+          p.dash = 0
+          break
+        }
+      } else {
+        walk(p, p.x + (p.fx * speed) / 4, p.y)
+        walk(p, p.x, p.y + (p.fy * speed) / 4)
+      }
+    }
+    if (x !== p.x || y !== p.y) p.idle = 0
+  } else if (p.holding && p.h.length && !product(p)) {
+    if (++p.ret >= 14) {
+      p.h.pop()
+      p.ret = 0
+      p.holding = false
+    }
+  } else p.ret = 0
+}
+function hint(g, l) {
+  if (!l?.stage) return
+  if (l.stage === 1)
+    return l.need.length
+      ? 'IN_' + l.id
+      : !l.power
+        ? 'POWER_' + l.id
+        : 'PRESS_' + l.id
+  if (l.stage === 6) return 'TRUCK'
+  return 'PACK_' + l.id
+}
+function step(g, live = true) {
+  g.t++
+  let power = !g.events.power
+  if (g.cool) g.cool--
+  g.pings = g.pings.filter((q) => q.end > g.t)
+  if (live)
+    for (let p of g.ps) {
+      mark(p, 0)
+      if (p.bot) g.bots++
+      move(g, p)
+      if (p.job && p.queue.length) {
+        p.job = null
+        p.queue = []
+      }
+      if (p.job && --p.job.left <= 0) finish(g, p)
+    }
+  if (power && g.t % 20 === 0) g.heat = Math.max(0, g.heat - 1)
+  for (let l of g.lines) {
+    if (!power) continue
+    if (l.stage === 2 && ++l.progress === 80) {
+      l.stage = 3
+      l.progress = 0
+      g.heat += heat(g, l)
+    } else if (
+      l.stage === 3 &&
+      !g.events['jam' + l.id] &&
+      ++l.progress === (g.up.includes(4) ? 24 : 40)
+    ) {
+      l.stage = 4
+      l.progress = 0
+    }
+  }
+  if (g.practice && g.t === 1500) g.heat = Math.max(g.heat, 85)
+  g.heat = Math.min(100, g.heat)
+  if (g.heat === 100) g.lock = true
+  if (g.heat <= 60) g.lock = false
+  if (g.lock) g.hot++
+  for (let k in g.events) if (g.events[k] <= g.t) delete g.events[k]
+  let schedule = g.practice
+    ? [{ event: 'jamA', atSecond: 60 }]
+    : R.shifts[g.shift - 1].events
+  for (let { atSecond, event } of schedule)
+    if (atSecond * 20 === g.t)
+      g.events[event] =
+        g.t + (event === 'power' ? 360 : event.startsWith('jam') ? 440 : 400)
+  for (let p of g.ps)
+    if (
+      p.job &&
+      ((incident[p.job.id] && !g.events[incident[p.job.id]]) ||
+        (g.events.power && ['GEN', 'COOL'].includes(p.job.id)))
+    )
+      p.job = null
+  if (live) {
+    let actions = g.ps
+      .flatMap((p) => p.queue.splice(0).map((a) => ({ p, a })))
+      .sort((x, y) => (x.a.seq || Infinity) - (y.a.seq || Infinity))
+    for (let { p, a } of actions) use(g, p, a.id, a.uid, a.mold)
+  }
+  const end = g.practice ? 2400 : 3600
+  for (let l of g.lines) if (l.ship) close(g, l)
+  for (let l of g.lines) {
+    if (g.t === end) {
+      l.stage = 0
+      continue
+    }
+    if (l.stage && l.end && l.end <= g.t) close(g, l)
+    if (!l.stage && l.next <= g.t && live && end - g.t >= 240) open(g, l)
+    let i =
+      l.stage === 1
+        ? ready(l) && !power
+          ? 0
+          : ready(l) && g.lock
+            ? 1
+            : l.need.length
+              ? 2
+              : !l.power
+                ? 3
+                : l.m !== l.toy.mold
+                  ? 4
+                  : 5
+        : (l.stage === 2 && !power) ||
+            (l.stage === 3 && (!power || g.events['jam' + l.id]))
+          ? 0
+          : l.stage === 4
+            ? !l.box
+              ? 6
+              : !busy(g, 'PACK_' + l.id)
+                ? 7
+                : -1
+            : l.stage === 5
+              ? 8
+              : -1
+    if (i >= 0) g.wait[i]++
+  }
+  for (let p of g.ps) if (product(p) && p.idle >= 160) recall(g, p)
+}
+return  {
+  create,
+  step,
+  devices,
+  reach,
+  path,
+  valid,
+  reset,
+  recall,
+  target,
+  go,
+  line,
+  hint,
+  goal,
+}
+})()
+function simulation(data, pin, instant) {
+const clients=new Map(),rooms=new Map(), now=()=>instant
+const token=()=>globalThis.crypto.randomUUID()
+const randomCode=()=>globalThis.crypto.getRandomValues(new Uint16Array(1))[0]%10000
+const send = (ws, data) => {
+  if (ws?.readyState === 1 && ws.bufferedAmount < 250000)
+    ws.send(JSON.stringify(data))
+}
+const err = (ws, error) => send(ws, { error })
+const empty = () => ({ name: '', ready: false, open: false })
+const team = () => ({
+  seats: Array.from({ length: 4 }, empty),
+  up: [],
+  history: [],
+  votes: [],
+})
+const live = (s) => !!s.key && clients.has(s.key),
+  present = (t) => t.seats.some(live)
+let dirty = false,
+  serial = 0
+
+function stop(r) {
+  r.paused = true
+  r.resume = 0
+  for (let t of r.teams)
+    for (let p of t.g?.ps || []) {
+      p.dx = p.dy = 0
+      p.queue = []
+      p.holding = p.boost = false
+    }
+}
+
+function closeRoom(r) {
+  rooms.delete(r.code)
+  dirty = true
+  for (let k of [
+    r.host,
+    ...r.teams.flatMap((t) => t.seats.map((s) => s.key)),
+  ]) {
+    let ws = clients.get(k)
+    if (ws) {
+      send(ws, { closed: true })
+      clients.delete(k)
+      ws.r = null
+    }
+  }
+}
+function locate(r, key) {
+  for (let [a, t] of r.teams.entries())
+    for (let [b, s] of t.seats.entries())
+      if (s.key === key && key) return { a, b, t, s, p: t.g?.ps[b] }
+}
+function detach(ws) {
+  let r = ws.r
+  if (!r || clients.get(ws.key) !== ws) return
+  clients.delete(ws.key)
+  ws.r = null
+  if (r.host === ws.key) {
+    r.off = now()
+    stop(r)
+  }
+  let seat = locate(r, ws.key)
+  if (seat) {
+    let { s, p, t } = seat
+    s.off = now()
+    s.ready = false
+    if (p) {
+      E.reset(p)
+      E.recall(t.g, p)
+      p.bot = true
+    }
+    if (r.mode === 'practice') stop(r)
+  }
+  dirty = true
+}
+function attach(ws, r, key) {
+  let old = clients.get(key)
+  if (old && old !== ws) {
+    send(old, { replaced: true })
+    old.r = null
+  }
+  ws.r = r
+  ws.key = key
+  ws.view = 0
+  clients.set(key, ws)
+  let seat = locate(r, key)
+  if (seat) {
+    seat.s.off = 0
+    ws.view = seat.a
+    if (seat.p) {
+      E.reset(seat.p)
+      seat.p.bot = false
+    }
+    if (r.mode === 'practice') r.paused = false
+  } else {
+    r.off = 0
+    if (r.phase !== 'lobby' && !r.teams[0].active)
+      ws.view = Math.max(
+        0,
+        r.teams.findIndex((t) => t.active),
+      )
+  }
+  send(ws, { auth: key, code: r.code })
+  dirty = true
+}
+function phase(r, state, ticks) {
+  r.phase = state
+  r.left = ticks
+  r.paused = false
+  r.resume = 0
+  r.last = now()
+  dirty = true
+}
+function shift(r) {
+  for (let t of r.teams)
+    if (t.active) {
+      t.g = E.create(
+        r.shift,
+        t.up,
+        r.rotate ? r.shift - 1 : 0,
+        r.mode === 'practice',
+      )
+      t.g.ps.forEach((p, i) => (p.bot = !live(t.seats[i])))
+      t.votes = Array(4).fill(0)
+    }
+  if (r.mode === 'practice') phase(r, 'work', 2400)
+  else phase(r, 'count', 60)
+}
+function start(r) {
+  r.shift = r.mode === 'quick' ? 2 : 1
+  r.round++
+  for (let t of r.teams) {
+    t.active = present(t)
+    t.up = []
+    t.history = []
+    t.g = null
+    for (let s of t.seats) s.open = false
+  }
+  shift(r)
+}
+const causes = [
+  '사고',
+  '과열',
+  '원료 부족',
+  '팩 부족',
+  '금형 불일치',
+  '가동 대기',
+  '상자 부족',
+  '포장 대기',
+  '트럭 인계',
+]
+function record(r, t) {
+  let g = t.g,
+    m = Math.max(...g.wait)
+  t.history.push({
+    round: r.round,
+    shift: r.shift,
+    points: g.points,
+    ships: g.ships,
+    lost: g.lost,
+    hits: g.hits,
+    tries: g.tries,
+    best: g.best,
+    wait: g.wait.slice(),
+    cause: m ? causes[g.wait.indexOf(m)] : '대기 없음',
+    delay: m / 20,
+    hot: g.hot / 20,
+    ratio: g.t ? +((100 * g.bots) / (4 * g.t)).toFixed(1) : null,
+    up: t.up.slice(),
+    stats: g.ps.map((p) => [p.role, ...p.stats]),
+    ai: g.ps.map((p) => p.ai),
+  })
+}
+function settle(r, early) {
+  if (r.phase === 'work') for (let t of r.teams) if (t.active) record(r, t)
+  if (!early && r.mode === 'full' && r.shift < 3) phase(r, 'vote', 500)
+  else phase(r, 'result', 0)
+}
+function advance(r) {
+  if (r.paused || ['lobby', 'result'].includes(r.phase)) return
+  if (r.resume) {
+    r.resume--
+    return
+  }
+  if (r.phase === 'work')
+    for (let t of r.teams)
+      if (t.active) {
+        for (let p of t.g.ps)
+          if (!p.bot && now() - p.moveAt > 350) p.dx = p.dy = 0
+        E.step(t.g, present(t))
+      }
+  if (--r.left) return
+  if (r.phase === 'count') phase(r, 'work', 3600)
+  else if (r.phase === 'work') settle(r, false)
+  else if (r.phase === 'vote') {
+    for (let t of r.teams)
+      if (t.active) {
+        let count = (n) => t.votes.filter((v) => v === n).length
+        t.up.push(
+          [3, 1, 5, 4, 6, 2]
+            .filter((n) => !t.up.includes(n))
+            .sort((a, b) => count(b) - count(a))[0],
+        )
+      }
+    r.shift++
+    shift(r)
+  }
+}
+function summary(r) {
+  let list = r.teams.map((t, i) => {
+    let g = t.g,
+      tot = (k) =>
+        t.history.reduce((a, h) => a + h[k], 0) +
+        (r.phase === 'work' && g ? g[k] : 0)
+    return {
+      i,
+      active: t.active,
+      num: t.seats.filter(live).length,
+      score: tot('points'),
+      ships: tot('ships'),
+      lost: tot('lost'),
+      hits: tot('hits'),
+      heat: g?.heat,
+      events: g && Object.keys(g.events),
+      lock: g?.lock,
+      prev: t.prev,
+    }
+  })
+  const cmp = (a, b) =>
+    b.score - a.score || b.ships - a.ships || a.lost - b.lost || b.hits - a.hits
+  for (let a of list)
+    if (a.active)
+      a.rank = 1 + list.filter((b) => b.active && cmp(b, a) < 0).length
+  return list
+}
+function snapshot(r, ws, list) {
+  let teacher = ws.key === r.host,
+    loc = locate(r, ws.key),
+    a = teacher ? ws.view : loc?.a,
+    b = loc?.b
+  let t = r.teams[a] || r.teams[0],
+    g = t.g
+  let data = {
+    phase: r.phase,
+    left: r.left,
+    shift: r.shift,
+    mode: r.mode,
+    round: r.round,
+    paused: r.paused,
+    resume: r.resume,
+    rotate: r.rotate,
+    teacher,
+    a,
+    b,
+    code: r.code,
+    recovered: r.recovered,
+    warn: now() - r.last >= 3300000,
+    up: t.up,
+  }
+  if (teacher || r.phase === 'lobby' || r.phase === 'result') data.list = list
+  else data.total = list[a].score
+  if (teacher || r.phase === 'lobby')
+    data.seats = r.teams.map((v) =>
+      v.seats.map((s) => [
+        s.name,
+        live(s),
+        s.ready,
+        s.open,
+        s.off ? Math.floor((now() - s.off) / 1000) : 0,
+      ]),
+    )
+  if (r.phase === 'result' || r.phase === 'vote') {
+    data.history = t.history
+    data.votes = t.votes.map(
+      (_, i) => t.votes.filter((n) => n === i + 1).length,
+    )
+    data.votes.push(...[5, 6].map((k) => t.votes.filter((n) => n === k).length))
+    data.mine = t.votes[b]
+    if (teacher && r.phase === 'result')
+      data.all = r.teams.map((t) => t.history)
+  } else if (g && r.phase !== 'lobby') {
+    data.g = {
+      ...g,
+      wait: undefined,
+      lines: g.lines.map((l) => ({ ...l, toy: l.toy?.id })),
+      ps: g.ps.map((p) => ({
+        x: +p.x.toFixed(3),
+        y: +p.y.toFixed(3),
+        role: p.role,
+        h: p.h,
+        bot: p.bot,
+        job: p.job,
+        dash: p.dash || undefined,
+        auto: p.auto?.id,
+        ...(b === p.i
+          ? {
+              target: E.target(g, p),
+              cd: p.cd,
+              ret: p.ret,
+              msg: p.until > g.t ? p.msg : undefined,
+            }
+          : {}),
+      })),
+    }
+  }
+  return data
+}
+function enter(ws, m) {
+  let r = rooms.get(m.code)
+  if (m.op === 'create' || m.op === 'practice') {
+    if (
+      m.op === 'create' &&
+      pin &&
+      m.pin !== pin
+    )
+      return err(ws, '교사 개설 암호를 확인하세요')
+    if (rooms.size >= 200) return err(ws, '방이 가득 찼어요')
+    let practice = m.op === 'practice',
+      code
+    do {
+      code = String(randomCode()).padStart(4, '0')
+    } while (rooms.has(code))
+    let n = practice
+      ? 1
+      : Number.isInteger(m.n) && m.n > 0 && m.n <= 8
+        ? m.n
+        : 4
+    r = {
+      code,
+      mode: practice ? 'practice' : m.quick ? 'quick' : 'full',
+      rotate: !practice && !!m.rotate,
+      host: token(),
+      teams: Array.from({ length: n }, team),
+      round: 0,
+    }
+    rooms.set(code, r)
+    phase(r, 'lobby', 0)
+    if (practice) {
+      let s = r.teams[0].seats[[0, 1, 2, 3].includes(m.role) ? m.role : 0]
+      s.name = '나'
+      s.key = token()
+      attach(ws, r, s.key)
+      start(r)
+    } else attach(ws, r, r.host)
+    return
+  }
+  if (!r) return err(ws, '방 번호 네 자리를 확인해 주세요')
+  if (m.op === 'restore') {
+    if (
+      typeof m.key !== 'string' ||
+      !m.key ||
+      (m.key !== r.host && !locate(r, m.key))
+    )
+      return err(ws, '복귀 권한이 만료됐어요')
+    return attach(ws, r, m.key)
+  }
+  if (r.mode === 'practice' || !['join', 'lookup'].includes(m.op))
+    return err(ws, '입장할 수 없는 방입니다')
+  let seats = r.teams.map((t) =>
+    t.seats.map(
+      (s) =>
+        !s.name &&
+        (r.phase === 'lobby' || (t.active && s.open && r.phase !== 'result')),
+    ),
+  )
+  send(ws, { choices: seats })
+  if (m.op === 'lookup') return
+  let name = String(m.name || '')
+    .trim()
+    .normalize('NFC')
+  if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(name))
+    return err(ws, '별명은 한글·영문·숫자 2~8자예요')
+  if (
+    r.teams.some((t) =>
+      t.seats.some((s) => s.name.toLowerCase() === name.toLowerCase()),
+    )
+  )
+    return err(ws, '이미 사용 중인 별명이에요')
+  let a = m.a,
+    b = m.b
+  if (a === undefined) {
+    a = seats
+      .map((v, i) => i)
+      .sort(
+        (x, y) =>
+          seats[y].filter(Boolean).length - seats[x].filter(Boolean).length,
+      )[0]
+    b = seats[a].indexOf(true)
+  }
+  if (!Number.isInteger(a) || !Number.isInteger(b) || !seats[a]?.[b])
+    return err(ws, '빈자리를 다시 선택하세요')
+  let s = r.teams[a].seats[b]
+  Object.assign(s, { name, key: token(), open: false })
+  attach(ws, r, s.key)
+}
+function handle(ws, m) {
+  let r = ws.r
+  if (!r) {
+    if (--ws.entries < 0) return err(ws, '잠시 후 다시 시도하세요')
+    return enter(ws, m)
+  }
+  let host = ws.key === r.host,
+    loc = locate(r, ws.key),
+    op = m.op
+  if (op === 'leave') {
+    if (host || r.mode === 'practice') closeRoom(r)
+    else {
+      detach(ws)
+      Object.assign(loc.s, empty(), { key: null })
+      send(ws, { closed: true })
+    }
+    return
+  }
+  if (host) {
+    r.last = now()
+    if (op === 'close') return closeRoom(r)
+    if (op === 'view' && Number.isInteger(m.a) && r.teams[m.a]) ws.view = m.a
+    if (op === 'start' && r.phase === 'lobby') {
+      if (!r.teams.some(present)) return err(ws, '학생 한 명 이상이 필요해요')
+      start(r)
+      ws.view = r.teams.findIndex((t) => t.active)
+    }
+    if (op === 'resize' && r.phase === 'lobby') {
+      if (m.add && r.teams.length < 8) r.teams.push(team())
+      if (
+        !m.add &&
+        r.teams.length > 1 &&
+        !r.teams.at(-1).seats.some((s) => s.name)
+      ) {
+        r.teams.pop()
+        ws.view = 0
+      }
+    }
+    if (op === 'release' && Number.isInteger(m.a) && Number.isInteger(m.b)) {
+      let s = r.teams[m.a]?.seats[m.b]
+      if (s && !live(s) && s.name === m.name)
+        r.teams[m.a].seats[m.b] = { ...empty(), open: !!m.open }
+    }
+    if (op === 'again' && r.phase === 'result') {
+      for (let v of summary(r)) {
+        let t = r.teams[v.i]
+        if (r.mode === 'full') t.prev = v.score
+        t.active = false
+        t.history = []
+        t.g = null
+        t.up = []
+        t.seats.forEach((s) => (s.ready = false))
+      }
+      phase(r, 'lobby', 0)
+    }
+    if (['work', 'count', 'vote'].includes(r.phase)) {
+      if (op === 'pause') stop(r)
+      if (op === 'resume' && r.paused) {
+        r.paused = false
+        r.resume = 60
+        r.recovered = false
+      }
+      if (op === 'end') settle(r, true)
+    }
+    dirty = true
+  }
+  if (op === 'seat' && r.phase === 'lobby') {
+    let a = host ? m.from : loc.a,
+      b = host ? m.index : loc.b
+    if (![a, b, m.a, m.b].every(Number.isInteger)) return
+    let s = r.teams[a]?.seats[b],
+      d = r.teams[m.a]?.seats[m.b]
+    if (s?.name && d && !d.name) {
+      s.ready = false
+      r.teams[m.a].seats[m.b] = s
+      r.teams[a].seats[b] = empty()
+    }
+    return
+  }
+  if (host || !loc) return
+  let { s, t, p, b } = loc,
+    g = t.g
+  if (r.phase === 'lobby' && op === 'ready') s.ready = !s.ready
+  if (r.paused || r.resume) return
+  if (
+    r.phase === 'vote' &&
+    op === 'vote' &&
+    Number.isInteger(m.n) &&
+    m.n >= 1 &&
+    m.n <= 6 &&
+    !t.up.includes(m.n)
+  )
+    t.votes[b] = m.n
+  if (r.phase !== 'work' || !p) return
+  if (op === 'move') {
+    p.dx = [1, -1].includes(m.x) ? m.x : 0
+    p.dy = [1, -1].includes(m.y) ? m.y : 0
+    p.moveAt = now()
+    if (p.dx || p.dy || m.blur) p.auto = null
+    if (m.blur) {
+      p.holding = false
+      p.boost = false
+      p.dash = 0
+    }
+  }
+  if (op === 'dash') {
+    p.boost = true
+    p.auto = null
+  }
+  if (op === 'return') p.holding = !!m.down
+  if (op === 'ping' && !p.ping) {
+    let id = E.hint(g, g.lines[m.n]) || E.target(g, p)
+    if (id) {
+      g.pings.push({ id, end: g.t + 60 })
+      p.ping = 40
+    }
+  }
+  if (
+    ['go', 'use'].includes(op) &&
+    Number.isSafeInteger(m.seq) &&
+    m.seq > ws.seq
+  ) {
+    ws.seq = m.seq
+    if (
+      typeof m.id !== 'string' ||
+      !Object.hasOwn(E.devices, m.id) ||
+      m.uid !== E.line(g, m.id)?.uid
+    )
+      return
+    if (op === 'go') {
+      if (m.id.startsWith('PRESS') && E.line(g, m.id)?.stage === 2) return
+      E.go(g, p, m.id, m.uid)
+    } else if (p.queue.length < 4) {
+      p.auto = null
+      p.lag = ws.lag
+      p.queue.push({
+        id: m.id,
+        uid: m.uid,
+        mold: [1, 2, 3, 4].includes(m.mold) ? m.mold : 0,
+        seq: ++serial,
+      })
+    }
+  }
+}
+
+let r = data?.room
+serial = data?.serial || 0
+const socket = (props = {}) => ({
+  readyState: 1,
+  bufferedAmount: 0,
+  messages: [],
+  entries: 10,
+  seq: 0,
+  lag: 2,
+  view: 0,
+  send(d) {
+    this.messages.push(JSON.parse(d))
+  },
+  ...props,
+})
+if (r) {
+  rooms.set(r.code, r)
+  for (const info of data.links) clients.set(info.key, socket({ ...info, r }))
+}
+function connect(m) {
+  const ws = socket({ session: token(), last: instant, serial: 0 })
+  enter(ws, m)
+  if (ws.r) r = ws.r
+  return ws
+}
+function until(time) {
+  if (!r) return
+  let due = Math.floor((time - r.time) / 50)
+  if (r.paused || r.phase === 'lobby' || r.phase === 'result') r.time = time
+  else {
+    if (due > 140) {
+      stop(r)
+      r.time = time
+    } else
+      for (let n = 0; n < due; n++) {
+        r.time += 50
+        instant = r.time
+        advance(r)
+      }
+  }
+  instant = time
+}
+function run(ws, packet) {
+  if (!ws?.r || ws.serial >= packet.serial) return
+  ws.last = instant
+  ws.serial = packet.serial
+  for (const action of packet.ops) {
+    if (!ws.r) break
+    handle(ws, action)
+  }
+}
+function expire() {
+  for (const ws of clients.values()) if (instant - ws.last > 6500) detach(ws)
+}
+function output(ws) {
+  let messages = ws.messages.splice(0)
+  if (ws.r) messages.push(snapshot(r, ws, summary(r)))
+  return { session: ws.session, messages }
+}
+function exportState() {
+  if (!r || !rooms.has(r.code)) return null
+  r.time ??= instant
+  const links = Array.from(
+    clients.values(),
+    ({ key, seq, view, last, session, serial }) => ({
+      key,
+      seq,
+      view,
+      last,
+      session,
+      serial,
+    }),
+  )
+  return { room: r, links, serial }
+}
+return { connect, clients, run, output, expire, exportState, until, detach }
+
+}
+// Only the teacher owns an instance of the shared simulation in a class.
+// A student's DataChannel is bound to one server-side seat, never to the host.
+const prefix='nsfactory-27820-v1-'
+const savedRoom='ns-classroom-v1'
+const offline='연결 실패 · 방 번호와 교사 탭을 확인하세요. WebRTC가 차단되면 다른 네트워크에서 다시 시도하세요.'
+const ID=()=>crypto.randomUUID()
+const time=()=>Date.now()
+
+return class FactoryLink {
+  constructor(){
+    this.readyState=1
+    this.links=new Map()
+    this.loop=setInterval(()=>this.tick(),50)
+    this.count=0
+    this.serial=0
+    this.epoch=0
+    this.pageExit=()=>{this.backup();this.stop()}
+    window.addEventListener('pagehide',this.pageExit,{once:true})
+    queueMicrotask(()=>this.onopen?.())
+  }
+  message(m){this.onmessage?.({data:JSON.stringify(m)})}
+  notify(notice){this.message({notice})}
+  teardown(){
+    this.epoch++
+    clearTimeout(this.deadline)
+    clearTimeout(this.retry)
+    this.peer?.destroy()
+    this.peer=null
+    this.links.clear()
+    this.channel=null
+    this.host=null
+    this.game=null
+    this.busy=false
+    this.joined=false
+    this.teacher=false
+    this.pending=null
+  }
+  stop(){
+    this.readyState=3
+    clearInterval(this.loop)
+    window.removeEventListener('pagehide',this.pageExit)
+    this.teardown()
+  }
+  fail(text,restore=false){
+    this.teardown()
+    if(restore)this.message({replaced:true})
+    this.message({error:text})
+  }
+  backup(){
+    if(!this.teacher||!this.host?.r)return
+    const data=this.game.exportState()
+    if(!data)return
+    try{sessionStorage.setItem(savedRoom,JSON.stringify(data))}catch{
+      if(!this.warned)this.notify('이 브라우저에서는 새로고침 복구를 지원하지 않습니다.')
+      this.warned=true
+    }
+  }
+  send(raw){
+    const m=JSON.parse(raw)
+    if(this.host?.r){
+      this.game.until(time())
+      this.game.run(this.host,{serial:++this.serial,ops:[m]})
+      this.flush()
+      return
+    }
+    if(this.channel?.open&&(this.joined||this.code===m.code)){
+      this.channel.send(m)
+      return
+    }
+    if(this.busy)return
+    if(m.op==='practice'){
+      this.teardown()
+      this.game=simulation(null,null,time())
+      this.host=this.game.connect(m)
+      this.game.exportState()
+      this.host.messages=[{auth:'practice',code:'local'}]
+      this.flush()
+    }else if(m.op==='create'){
+      this.teardown()
+      this.startHost(m)
+    }else if(m.op==='restore'&&m.code==='local')this.message({closed:true})
+    else if(['join','lookup','restore'].includes(m.op)){
+      if(!/^\d{4}$/.test(m.code))return this.message({error:'방 번호 네 자리를 확인하세요.'})
+      if(m.op==='restore'){
+        let saved
+        try{saved=JSON.parse(sessionStorage.getItem(savedRoom))}catch{}
+        if(saved?.room.host===m.key&&saved.room.code===m.code){
+          this.teardown()
+          return this.startHost(m,saved)
+        }
+      }
+      this.teardown()
+      this.connectStudent(m)
+    }
+  }
+  startHost(m,saved,attempt=0){
+    if(typeof Peer==='undefined')return this.fail('연결 모듈을 다시 불러오려면 새로고침하세요.')
+    const t=time()
+    if(saved){
+      saved.room.time=t
+      saved.room.paused=['work','vote','count'].includes(saved.room.phase)
+      saved.room.resume=0
+    }
+    const game=simulation(saved,null,t)
+    if(saved)for(let seat of [...game.clients.values()])game.detach(seat)
+    const host=game.connect(m)
+    if(!host.r)return this.fail('방 복구에 실패했습니다.',true)
+    this.busy=true
+    const epoch=++this.epoch
+    const peer=this.peer=new Peer(prefix+host.r.code)
+    if(!attempt)this.notify(saved?'수업 방을 복구하는 중입니다.':'수업 방 번호를 발급하고 있어요.')
+    this.deadline=setTimeout(()=>{if(epoch===this.epoch)this.fail(offline,!!saved)},16000)
+    peer.on('open',()=>{
+      if(epoch!==this.epoch||this.host)return
+      clearTimeout(this.deadline)
+      this.busy=false
+      this.teacher=true
+      this.game=game
+      this.host=host
+      host.r.time=time()
+      host.r.paused=saved&&['work','vote','count'].includes(host.r.phase)||false
+      this.flush()
+      this.backup()
+    })
+    peer.on('connection',conn=>{
+      if(epoch!==this.epoch||!this.host||this.links.size>=48){conn.close();return}
+      this.accept(conn)
+    })
+    peer.on('error',err=>{
+      if(epoch!==this.epoch)return
+      if(this.host){
+        if(err.type==='network')this.notify('신호 서버 재연결 중 · 기존 연결은 계속됩니다.')
+        return
+      }
+      if(err.type==='unavailable-id'&&attempt<5){
+        this.teardown()
+        this.busy=true
+        this.retry=setTimeout(()=>this.startHost(m,saved,attempt+1),saved?1100:120)
+      }else this.fail('수업 방을 열지 못했습니다. PeerJS 연결을 확인하고 다시 시도하세요.',!!saved)
+    })
+    peer.on('disconnected',()=>{
+      if(epoch!==this.epoch||peer.destroyed||!this.host)return
+      this.retry=setTimeout(()=>{if(this.peer===peer&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1800)
+    })
+  }
+  accept(conn){
+    const client={last:time(),rate:0,window:time(),serial:0}
+    this.links.set(conn,client)
+    const drop=()=>{
+      if(!this.links.delete(conn))return
+      if(client.ws)this.game?.detach(client.ws)
+      conn.close()
+    }
+    conn.on('close',drop);conn.on('error',drop)
+    conn.on('data',m=>{
+      if(!this.links.has(conn)||!this.host?.r)return
+      if(!m||typeof m.op!=='string'||JSON.stringify(m).length>2048)return drop()
+      const t=time()
+      if(t-client.window>=1000){client.rate=0;client.window=t}
+      if(++client.rate>60)return drop()
+      client.last=t
+      if(m.op==='alive')return
+      if(!client.ws){
+        if(!['lookup','join','restore'].includes(m.op)||m.code!==this.host.r.code||m.key===this.host.key)return drop()
+        const seat=this.game.connect(m)
+        if(seat.r)client.ws=seat
+        for(const msg of seat.messages.splice(0))conn.send(msg)
+        if(seat.r)conn.send(this.game.output(seat).messages.at(-1))
+      }else if(client.ws.r){
+        this.game.until(t)
+        this.game.run(client.ws,{serial:++client.serial,ops:[m]})
+        if(!client.ws.r){
+          for(const msg of client.ws.messages.splice(0))conn.send(msg)
+          setTimeout(drop,200)
+        }
+      }
+    })
+  }
+  connectStudent(m,attempt=0){
+    if(typeof Peer==='undefined')return this.fail(offline,m.op==='restore')
+    const epoch=++this.epoch
+    this.busy=true
+    this.code=m.code
+    const peer=this.peer=new Peer('nsplayer-'+ID())
+    if(!attempt)this.notify('교사 브라우저에 연결 중입니다.')
+    const lost=()=>{
+      if(epoch!==this.epoch)return
+      const key=this.studentKey
+      const resume=this.joined||m.op==='restore'
+      const next=this.joined?0:attempt+1
+      this.teardown()
+      if(resume&&next<5){
+        this.busy=true
+        this.notify('교사와 재연결 중입니다.')
+        this.retry=setTimeout(()=>this.connectStudent({op:'restore',key:key||m.key,code:m.code},next),1000+next*400)
+      }else this.fail(offline,resume)
+    }
+    this.deadline=setTimeout(lost,16000)
+    peer.on('error',()=>{if(!this.channel?.open)lost()})
+    peer.on('open',()=>{
+      if(epoch!==this.epoch||this.channel)return
+      const conn=this.channel=peer.connect(prefix+m.code,{serialization:'json',reliable:true})
+      if(!conn)return lost()
+      conn.on('open',()=>{if(epoch===this.epoch)conn.send(m)})
+      conn.on('close',lost);conn.on('error',lost)
+      conn.on('data',msg=>{
+        if(epoch!==this.epoch||!msg)return
+        clearTimeout(this.deadline)
+        this.lastRx=time()
+        this.busy=false
+        if(msg.closed||msg.replaced){
+          this.teardown()
+          this.message(msg)
+          return
+        }
+        if(msg.auth){
+          this.studentKey=msg.auth
+          this.joined=true
+          msg.student=true
+        }
+        if(msg.phase&&(!this.joined||msg.teacher||msg.code!==this.code))return
+        this.message(msg)
+      })
+    })
+    this.lost=lost
+  }
+  flush(){
+    if(!this.host)return
+    for(const [conn,client] of this.links){
+      const seat=client.ws
+      if(!seat||!conn.open)continue
+      if(conn.dataChannel?.bufferedAmount>32000&&seat.r)continue
+      for(const m of this.game.output(seat).messages)conn.send(m)
+    }
+    for(const m of this.game.output(this.host).messages)this.message(m)
+    if(!this.host.r){
+      sessionStorage.removeItem(savedRoom)
+      setTimeout(()=>{if(this.host&&!this.host.r)this.teardown()},180)
+    }
+  }
+  tick(){
+    const t=time()
+    this.count++
+    if(this.host?.r){
+      this.game.until(t)
+      if(this.count%2===0||!this.teacher)this.flush()
+      if(this.count%20===0){
+        this.backup()
+        for(const [conn,client] of this.links)if(t-client.last>(client.ws?9000:90000)){
+          if(client.ws)this.game.detach(client.ws)
+          this.links.delete(conn)
+          conn.close()
+        }
+      }
+    }else if(this.joined&&this.channel?.open){
+      if(t-this.lastRx>10000)this.lost()
+      else if(this.count%30===0)this.channel.send({op:'alive'})
+    }
+  }
+}
+
+})()

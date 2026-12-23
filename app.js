@@ -153,13 +153,13 @@ function createRoom() {
           (i + 1) * 4 +
           '명</option>',
       ).join('') +
-      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 2근무 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><details><summary>서버에 교사 암호가 설정된 경우</summary><input type="password" id="pin" placeholder="교사 개설 암호"></details>' +
+      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 2근무 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><p>이 탭이 공장을 운영합니다. 수업 중 닫지 마세요. 새로고침하면 같은 탭에서 자동 복구를 시도합니다.</p>' +
       btn('방 열기', 'make()', 'gold wide'),
   )
 }
 function make() {
   send('create', {
-    pin: $('pin').value,
+    
     n: +$('num').value,
     quick: $('mode').selectedIndex === 1,
     rotate: $('rotate').checked,
@@ -180,23 +180,13 @@ function lookup() {
 function enter(a, b) {
   send('join', { a, b, code: $('code').value, name: $('nick').value })
 }
-function recover() {
-  show(
-    '교사 권한 복구',
-    '<input id="rc" placeholder="방 번호"><input type="password" id="rk" placeholder="저장한 교사 복구 키">' +
-      btn('복구하기', 'restoreKey()', 'gold'),
-  )
-}
-function restoreKey() {
-  send('restore', { code: $('rc').value, key: $('rk').value })
-}
 function restore() {
-  let saved = sessionStorage.shift || localStorage.lastShift
+  let saved = sessionStorage.shift || localStorage.getItem("ns-student")
   if (saved) send('restore', JSON.parse(saved))
   else toast('이 기기에 저장된 자리가 없습니다')
 }
 function clearRoom(keep = false) {
-  if (!keep) {
+  if (!keep) { if(localStorage.getItem("ns-student")===sessionStorage.shift)localStorage.removeItem("ns-student");
     if (localStorage.lastShift === sessionStorage.shift)
       localStorage.removeItem('lastShift')
     sessionStorage.removeItem('shift')
@@ -211,12 +201,15 @@ function clearRoom(keep = false) {
   $('home').hidden = false
   $('room').hidden = $('play').hidden = true
 }
+function connectionInfo(){
+ show('수업 연결 안내','<p>개인 연습은 이 기기에서 실행됩니다. 수업 방을 만든 탭이 경기 진행을 담당합니다. 교사는 컴퓨터에서 게임 화면을 열어 두고 절전 모드를 해제하세요.</p><p>학생은 별명과 방 번호로 참여합니다. 서로 다른 와이파이와 5G에서도 연결을 시도할 수 있습니다. 네트워크가 WebRTC를 차단하면 다른 네트워크에서 다시 시도하세요.</p><p>연결을 시작할 때 PeerJS의 신호 및 중계 서비스를 사용합니다. 접속 상대에게 네트워크 주소가 보일 수 있으니 초대 링크는 반 안에서만 공유하세요.</p>')
+}
 function connect() {
-  ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/play')
+  ws = new FactoryLink()
   ws.onopen = () => {
-    $('net').textContent = '● 서버 연결됨'
+    $('net').textContent = '● 플레이 준비 완료'
     const inviteCode = location.hash.match(/^#join=(\d{4})$/)?.[1]
-    if (sessionStorage.shift) restore()
+    if (sessionStorage.shift && (!inviteCode || JSON.parse(sessionStorage.shift).code===inviteCode)) restore()
     else if (inviteCode) {
       join()
       $('code').value = inviteCode
@@ -224,16 +217,17 @@ function connect() {
     }
   }
   ws.onclose = () => {
-    $('net').textContent = '서버 재연결 중'
+    $('net').textContent = '교사와 다시 연결 중'
     if (state) {
       $('overlay').hidden = false
-      $('overlay').textContent = '서버 재연결 중'
-      toast('서버 재연결 중')
+      $('overlay').textContent = '교사와 다시 연결 중'
+      toast('교사와 다시 연결 중')
     }
     if (retry) setTimeout(connect, 1500)
   }
   ws.onmessage = (e) => {
     let m = JSON.parse(e.data)
+    if (m.notice) {toast(m.notice);return}
     if (m.error) {
       if (sessionStorage.shift && /복귀 권한|방 번호/.test(m.error)) clearRoom()
       return toast(m.error)
@@ -262,10 +256,10 @@ function connect() {
         m.replaced ? '다른 창에서 이어 하는 중' : '방에서 나왔습니다',
       )
     }
-    if (m.auth) {
+    if (m.auth) { if(m.student)localStorage.setItem('ns-student',JSON.stringify({key:m.auth,code:m.code}))
       if (location.hash.startsWith('#join='))
         history.replaceState(null, '', location.pathname)
-      sessionStorage.shift = localStorage.lastShift = JSON.stringify({
+      sessionStorage.shift = JSON.stringify({
         key: m.auth,
         code: m.code,
       })
@@ -292,7 +286,7 @@ function leave() {
   if (
     confirm(
       state.teacher
-        ? '방을 닫으면 저장하지 않은 결과가 사라집니다. 닫을까요?'
+        ? '모두의 연결이 종료되고 저장하지 않은 결과가 사라집니다. 닫을까요?'
         : '지금 나가면 자리를 포기합니다. 나갈까요?',
     )
   )
@@ -310,23 +304,11 @@ function settings() {
       '" oninput="audio??=new AudioContext();vol=+this.value;beep()">' +
       btn('조작과 제조법', 'guide()', 'wide') +
       (state.teacher
-        ? btn('교사 복구 키 확인', 'keyInfo()', 'wide') +
+        ? btn('연결 안내', 'connectionInfo()', 'wide') +
           btn('좌석 관리', 'manage()', 'wide')
         : '') +
       btn(state.teacher ? '수업 방 닫기' : '나가기', 'leave()', 'wide bad'),
   )
-}
-function keyInfo() {
-  show(
-    '교사 복구 키',
-    '<p>프로젝터 공유를 멈춘 뒤 확인하세요. 이 키와 방 번호로 다른 기기에서 복구할 수 있습니다.</p><input type="password" readonly id="secret">' +
-      btn('키 표시', 'reveal()'),
-  )
-  $('secret').value = JSON.parse(sessionStorage.shift).key
-}
-function reveal() {
-  $('secret').type = 'text'
-  $('secret').select()
 }
 function manage() {
   show(
@@ -444,7 +426,7 @@ function lobby(s) {
         btn('− 모둠', "send('resize')") +
         btn('+ 모둠', "send('resize',{add:true})") +
         btn('좌석 관리', 'manage()') +
-        btn('복구 키', 'keyInfo()') +
+        btn('연결 안내', 'connectionInfo()') +
         '<span class="sp"></span>' +
         btn('근무 시작', 'begin()', 'gold', !n) +
         '</div><small>학생을 선택한 뒤 빈자리를 눌러 옮길 수 있어요. 빈자리는 도우미가 맡습니다.</small>'
