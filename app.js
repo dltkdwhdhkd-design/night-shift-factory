@@ -153,13 +153,12 @@ function createRoom() {
           (i + 1) * 4 +
           '명</option>',
       ).join('') +
-      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 2근무 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><p>이 탭이 공장을 운영합니다. 수업 중 닫지 마세요. 새로고침하면 같은 탭에서 자동 복구를 시도합니다.</p>' +
+      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 2번째 근무만 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><p>이 탭이 공장을 운영합니다. 수업 중 닫지 마세요. 새로고침하면 같은 탭에서 자동 복구를 시도합니다.</p>' +
       btn('방 열기', 'make()', 'gold wide'),
   )
 }
 function make() {
   send('create', {
-    
     n: +$('num').value,
     quick: $('mode').selectedIndex === 1,
     rotate: $('rotate').checked,
@@ -1129,7 +1128,7 @@ function render() {
     btn('설정', 'settings()') +
     btn(s.teacher ? '방 닫기' : '나가기', 'leave()') +
     '</header><br>' +
-    (s.warn ? '<b>방 자동 종료까지 5분 이내</b>' : '') +
+    (s.warn ? '<b>수업이 끝나면 방을 닫아 주세요</b>' : '') +
     (s.phase === 'lobby'
       ? lobby(s)
       : s.phase === 'vote'
