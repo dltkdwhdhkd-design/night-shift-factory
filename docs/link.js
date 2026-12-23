@@ -1681,6 +1681,7 @@ function snapshot(r, ws, list) {
     warn: now() - r.last >= 3300000,
     up: t.up,
   }
+  if (r.phase === 'lobby') data.readySet = true
   if (teacher || r.phase === 'lobby' || r.phase === 'result') data.list = list
   else data.total = list[a].score
   if (teacher || r.phase === 'lobby')
@@ -1924,7 +1925,8 @@ function handle(ws, m) {
     if (g.lesson.step === 6 && l.progress < 28) return
     if (g.lesson.step === 9 && l.stage < 4) return
   }
-  if (r.phase === 'lobby' && op === 'ready') s.ready = !s.ready
+  if (r.phase === 'lobby' && op === 'ready')
+    s.ready = typeof m.value === 'boolean' ? m.value : !s.ready
   if (r.paused || r.resume) return
   if (
     r.phase === 'vote' &&
@@ -2408,8 +2410,97 @@ class RelayChannel {
   close() {
     if (!this.open) return
     this.open = false
-    this.bus.channels.delete(this.id)
+    clearTimeout(this.iceLimit)
+    this.pc?.close()
+    if (this.bus.channels.get(this.id) === this)
+      this.bus.channels.delete(this.id)
     this.events.close?.()
+  }
+  // If the public PeerJS directory is unreachable, use the encrypted seat
+  // for a second WebRTC negotiation. The original seat keeps playing during
+  // ICE gathering. Only switch once both ends have a working DataChannel.
+  async negotiate(sdp) {
+    if (
+      !this.open ||
+      !this.relay ||
+      !this.seated ||
+      typeof RTCPeerConnection === 'undefined'
+    )
+      return
+    const teacher = this.bus.teacher
+    if (sdp !== undefined) {
+      if (
+        typeof sdp !== 'string' ||
+        sdp.length > 2200 ||
+        !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel\r?$/m.test(
+          sdp,
+        ) ||
+        sdp.match(/^m=/gm)?.length !== 1
+      )
+        return
+      if (!teacher) {
+        if (this.pc?.signalingState === 'have-local-offer')
+          await this.pc.setRemoteDescription({ type: 'answer', sdp })
+        return
+      }
+    }
+    if (this.pc || (teacher && !sdp)) return
+    const pc = (this.pc = new RTCPeerConnection(rtcOptions.config))
+    this.iceLimit = setTimeout(() => {
+      if (this.relay) pc.close()
+    }, 11000)
+    const bind = (dc) => {
+      if (this.candidate || !this.open || dc.label !== 'ns3') return dc.close()
+      this.candidate = dc
+      dc.binaryType = 'arraybuffer'
+      dc.onopen = () => dc.send(new Uint8Array([1]))
+      dc.onmessage = ({ data }) => {
+        if (
+          !this.open ||
+          !(data instanceof ArrayBuffer) ||
+          data.byteLength > (teacher ? 2800 : 65536)
+        )
+          return
+        const bytes = new Uint8Array(data)
+        if (bytes.length === 1 && bytes[0] === 1 && this.relay) {
+          clearTimeout(this.iceLimit)
+          this.dataChannel = dc
+          this.relay = false
+          this.bus.frames.delete(this.id)
+          this.bus.channels.delete(this.id)
+          if (!teacher) this.bus.stop()
+        } else this.read(teacher ? this.up : this.down, bytes)
+      }
+      dc.onclose = () => {
+        if (!this.relay) this.close()
+      }
+      if (dc.readyState === 'open') dc.onopen()
+    }
+    if (teacher) {
+      pc.ondatachannel = (e) => bind(e.channel)
+      await pc.setRemoteDescription({ type: 'offer', sdp })
+    } else bind(pc.createDataChannel('ns3'))
+    await pc.setLocalDescription(
+      teacher ? await pc.createAnswer() : await pc.createOffer(),
+    )
+    if (pc.iceGatheringState !== 'complete')
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1450)
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') {
+            clearTimeout(timer)
+            resolve()
+          }
+        }
+      })
+    const local = pc.localDescription?.sdp
+    if (
+      this.open &&
+      this.relay &&
+      local?.includes('a=candidate:') &&
+      local.length <= 2200
+    )
+      this.send({ rtc: local }, true)
   }
   send(msg, urgent = false) {
     if (!this.open) return
@@ -2430,6 +2521,7 @@ class RelayChannel {
         'vote',
         'leave',
       ].includes(msg.op)
+    const kind = msg.phase ? 'state' : msg.op
     const n = ++this.sent
     // Opt in on the seat request, so old and new Pages builds interoperate.
     if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
@@ -2453,9 +2545,10 @@ class RelayChannel {
         const bytes = new Uint8Array(12 + cipher.byteLength)
         bytes.set(iv)
         bytes.set(new Uint8Array(cipher), 12)
+        if (!this.relay) return this.dataChannel.send(bytes)
         if (grouped) return this.bus.enqueue(this, bytes, reliable, n)
         if (this.bus.teacher) this.bus.frames.delete(this.id)
-        this.bus.publish(topic, bytes, reliable)
+        this.bus.publish(topic, bytes, reliable, kind)
         // Repeat the exact final packet while the host drains its socket.
         // The receiver deduplicates by sequence and stops on the first copy.
         if (final)
@@ -2483,7 +2576,11 @@ class RelayChannel {
         this.received = n
         if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore')) {
           this.compact = msg.compact === 2
-          this.batch = this.compact && msg.batch === 1
+          this.batch = !this.bus.realtime && this.compact && msg.batch === 1
+        }
+        if (msg?.rtc && this.seated && this.relay) {
+          this.negotiate(msg.rtc).catch(() => {})
+          return
         }
         const decoded = this.bus.teacher ? msg : expand(msg)
         if (decoded) this.events.data?.(decoded)
@@ -2491,8 +2588,51 @@ class RelayChannel {
       .catch(() => {}) // Ignore forged or malformed public broker traffic.
   }
 }
-class RelayBus {
+class EncryptedBus {
+  async handshake(bytes) {
+    if (bytes.length > 512) return
+    const { id, pub } = JSON.parse(decode.decode(bytes))
+    if (
+      typeof id !== 'string' ||
+      !/^[-a-f0-9]{36}$/.test(id) ||
+      this.pending.has(id)
+    )
+      return
+    if (!this.teacher && (this.id !== id || !this.pair || this.channels.size))
+      return
+    const old = this.channels.get(id)
+    const reconnect =
+      old && this.realtime && this.teacher && pub?.x && old.peerX !== pub.x
+    if (old && !reconnect) {
+      if (this.teacher && old.reply)
+        this.publish(this.root + '/reply/' + id, old.reply)
+      return
+    }
+    if (this.pending.size + this.channels.size >= 128) return
+    this.pending.add(id)
+    try {
+      const pair = this.teacher ? await exchange() : this.pair
+      const key = await pair.derive(pub)
+      if (this.stopped || !this.ready) return
+      if (!this.teacher) clearInterval(this.repeat)
+      // A restored lease uses a fresh key. Keep the old channel until
+      // the new key has been validated.
+      if (reconnect) old.close()
+      const ch = new RelayChannel(this, id, key)
+      ch.peerX = pub.x
+      this.accept(ch)
+      if (this.teacher && ch.open) {
+        ch.reply = JSON.stringify({ id, pub: pair.pub })
+        this.publish(this.root + '/reply/' + id, ch.reply)
+      }
+    } finally {
+      this.pending.delete(id)
+    }
+  }
+}
+class RelayBus extends EncryptedBus {
   constructor(url, code, teacher, accept, onReady) {
+    super()
     this.root = 'nsfactory/v2/' + code
     this.teacher = teacher
     this.channels = new Map()
@@ -2643,40 +2783,6 @@ class RelayBus {
     if (!this.stopped && this.client.connected)
       this.client.publish(topic, bytes, { qos: reliable ? 1 : 0 })
   }
-  async handshake(bytes) {
-    if (bytes.length > 512) return
-    const { id, pub } = JSON.parse(decode.decode(bytes))
-    if (
-      typeof id !== 'string' ||
-      !/^[-a-f0-9]{36}$/.test(id) ||
-      this.pending.has(id)
-    )
-      return
-    if (!this.teacher && (this.id !== id || !this.pair || this.channels.size))
-      return
-    const old = this.channels.get(id)
-    if (old) {
-      if (this.teacher && old.reply)
-        this.publish(this.root + '/reply/' + id, old.reply)
-      return
-    }
-    if (this.pending.size + this.channels.size >= 128) return
-    this.pending.add(id)
-    try {
-      const pair = this.teacher ? await exchange() : this.pair
-      const key = await pair.derive(pub)
-      if (this.stopped || !this.ready) return
-      if (!this.teacher) clearInterval(this.repeat)
-      const ch = new RelayChannel(this, id, key)
-      this.accept(ch)
-      if (this.teacher && ch.open) {
-        ch.reply = JSON.stringify({ id, pub: pair.pub })
-        this.publish(this.root + '/reply/' + id, ch.reply)
-      }
-    } finally {
-      this.pending.delete(id)
-    }
-  }
   stop() {
     if (this.stopped) return
     this.stopped = true
@@ -2685,6 +2791,332 @@ class RelayBus {
     clearInterval(this.repeat)
     for (const ch of this.channels.values()) ch.close()
     this.client.end(true)
+  }
+}
+
+// Supabase publishes these two values for use in untrusted web clients.
+// Privileges are enforced by the two RPCs in supabase/migrations.
+const seoulURL = 'https://shhmyedidbcjhbacghqw.supabase.co'
+const publishableKey = 'sb_publishable_jUihrd1aNGv_zPDRcb5Kig_0lq-T7wG'
+const useSeoul =
+  typeof location !== 'undefined' &&
+  (location.hostname === 'dltkdwhdhkd-design.github.io' ||
+    (['127.0.0.1', 'localhost'].includes(location.hostname) &&
+      new URLSearchParams(location.search).get('seoul') === '1'))
+
+async function classroomRPC(action, params, timeout = 3500) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    const r = await fetch(seoulURL + '/rest/v1/rpc/factory_' + action, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      cache: 'no-store',
+      keepalive: !!params.p_close,
+      body: JSON.stringify(params),
+    })
+    if (!r.ok) throw Error('Classroom service ' + r.status)
+    return await r.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+const findClass = (code, client = null) =>
+  classroomRPC('join', { p_code: code, p_client: client })
+function reportFor(m) {
+  return {
+    phase: m.phase,
+    round: m.round,
+    teams: m.list.map((v) => [
+      v.num,
+      v.score,
+      v.ships,
+      v.lost,
+      v.hits,
+      Number(!!v.active),
+    ]),
+  }
+}
+function resultMatches(m, report) {
+  return (
+    m.phase === 'result' &&
+    report?.phase === 'result' &&
+    m.round === report.round &&
+    m.list.length === report.teams?.length &&
+    reportFor(m).teams.every((team, i) =>
+      team.slice(1).every((v, j) => v === report.teams[i]?.[j + 1]),
+    )
+  )
+}
+
+// Serialize writes. Coalesce scores while a request is in flight and never
+// wait for the database in the simulation, animation frame or movement path.
+class ClassRecord {
+  constructor(room, onReady) {
+    this.code = room.code
+    this.onReady = onReady
+    this.key = crypto.subtle
+      .digest('SHA-256', utf8.encode('factory:record:' + room.host))
+      .then((buf) =>
+        Array.from(new Uint8Array(buf), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join(''),
+      )
+    this.last = 0
+    this.next = 0
+  }
+  async sync(m, live = [], close = false) {
+    if (this.stopped || this.busy) return
+    const now = Date.now()
+    if (
+      !close &&
+      (now < this.next ||
+        (now - this.last < 8000 && this.saved === JSON.stringify(reportFor(m))))
+    )
+      return
+    this.busy = true
+    const report = close ? null : reportFor(m)
+    try {
+      const r = await classroomRPC('host', {
+        p_code: this.code,
+        p_key: await this.key,
+        p_report: report,
+        p_live: live,
+        p_close: close,
+      })
+      if (this.stopped || close) return
+      if (r?.busy) {
+        this.stopped = true
+        return 'conflict'
+      }
+      if (!r?.id || r.paths?.length !== 4) throw Error('Missing room')
+      this.saved = JSON.stringify(report)
+      this.last = Date.now()
+      this.next = this.last + 650
+      if (this.id !== r.id) {
+        this.id = r.id
+        this.onReady(r.paths)
+      }
+    } catch {
+      this.next = Date.now() + 3000
+    } finally {
+      this.busy = false
+      if (this.closing && !close) this.sync(null, [], true)
+    }
+  }
+  close() {
+    if (this.closing) return
+    this.closing = true
+    if (!this.busy) this.sync(null, [], true)
+  }
+}
+
+// Supabase Realtime protocol v1. Use one socket on the host, one opaque
+// broadcast topic per leased student. The same encrypted seat protocol runs
+// over either relay. No roster or seat key is present in a Broadcast envelope.
+class SeoulBus extends EncryptedBus {
+  constructor(paths, teacher, accept, onReady, id = ID()) {
+    super()
+    this.paths = paths.map((p) => 'realtime:ns3:' + p)
+    this.teacher = teacher
+    this.id = id
+    this.accept = accept
+    this.onReady = onReady
+    this.root = 'ns3'
+    this.hello = this.root + '/hello'
+    this.realtime = true
+    this.channels = new Map()
+    this.pending = new Set()
+    this.frames = new Map()
+    this.routes = new Map()
+    this.lanes = new Map()
+    this.connect()
+  }
+  connect() {
+    if (this.stopped) return
+    const socket = (this.socket = new WebSocket(
+      seoulURL.replace('https:', 'wss:') +
+        '/realtime/v1/websocket?apikey=' +
+        publishableKey +
+        '&vsn=1.0.0',
+    ))
+    this.ref = 0
+    this.joined = new Set()
+    this.deadline = setTimeout(() => socket.close(), 6500)
+    socket.onopen = () => {
+      for (const topic of this.paths)
+        this.write(topic, 'phx_join', {
+          config: {
+            broadcast: { self: false, ack: false },
+            presence: { enabled: false },
+            postgres_changes: [],
+            private: false,
+          },
+        })
+      this.heartbeat = setInterval(() => {
+        if (this.ping) return socket.close()
+        this.ping = this.write('phoenix', 'heartbeat', {})
+      }, 20000)
+    }
+    socket.onmessage = (e) => {
+      if (this.stopped || typeof e.data !== 'string' || e.data.length > 95000)
+        return
+      try {
+        this.receive(JSON.parse(e.data))
+      } catch {}
+    }
+    socket.onerror = () => socket.close()
+    socket.onclose = () => {
+      this.cleanup()
+      if (this.teacher && !this.stopped)
+        this.retry = setTimeout(() => this.connect(), 3500)
+    }
+  }
+  write(topic, event, payload) {
+    if (this.socket.readyState !== 1) return
+    const ref = String(++this.ref)
+    const join_ref =
+      topic === 'phoenix' ? undefined : String(this.paths.indexOf(topic) + 1)
+    this.socket.send(JSON.stringify({ topic, event, payload, ref, join_ref }))
+    return ref
+  }
+  receive({ event, topic, payload, ref }) {
+    if (topic === 'phoenix' && event === 'phx_reply' && ref === this.ping) {
+      this.ping = null
+      return
+    }
+    if (!this.paths.includes(topic)) return
+    if (
+      event === 'phx_error' ||
+      event === 'phx_close' ||
+      payload?.status === 'error'
+    )
+      return this.socket.close()
+    if (event === 'phx_reply' && payload.status === 'ok') {
+      this.joined.add(topic)
+      if (this.ready || this.joined.size !== this.paths.length) return
+      clearTimeout(this.deadline)
+      this.ready = true
+      if (this.teacher) this.onReady()
+      else this.greet().catch(() => this.socket.close())
+      return
+    }
+    if (!this.ready || event !== 'broadcast') return
+    const { event: kind, payload: body } = payload
+    if (typeof body !== 'string' || body.length > (this.teacher ? 4000 : 90000))
+      return
+    if (kind === (this.teacher ? 'hello' : 'reply')) {
+      if (body.length > 512) return
+      const { id } = JSON.parse(body)
+      if (!/^[-a-f0-9]{36}$/.test(id)) return
+      if (this.teacher) {
+        for (const [other, path] of this.routes)
+          if (
+            other !== id &&
+            path === topic &&
+            (this.channels.has(other) || this.pending.has(other))
+          )
+            return
+        if (this.routes.has(id) && this.routes.get(id) !== topic) return
+        this.routes.set(id, topic)
+      }
+      this.handshake(utf8.encode(body))
+        .catch(() => {})
+        .finally(() => {
+          if (!this.channels.has(id)) this.routes.delete(id)
+        })
+      return
+    }
+    if (kind !== 'data') return
+    const ch = this.teacher
+      ? [...this.channels.values()].find((c) => this.routes.get(c.id) === topic)
+      : this.channels.get(this.id)
+    if (!ch) return
+    const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
+    ch.read(this.teacher ? ch.up : ch.down, bytes)
+  }
+  async greet() {
+    this.pair = await exchange()
+    if (!this.ready || this.stopped) return
+    const greet = () =>
+      this.publish(
+        this.hello,
+        JSON.stringify({ id: this.id, pub: this.pair.pub }),
+      )
+    this.repeat = setInterval(greet, 1400)
+    greet()
+  }
+  publish(destination, bytes, reliable, kind) {
+    if (!this.ready || this.stopped) return
+    const topic = this.teacher
+      ? this.routes.get(destination.split('/').pop())
+      : this.paths[0]
+    if (!topic) return
+    let event = 'data',
+      body = bytes
+    if (typeof bytes === 'string') event = this.teacher ? 'reply' : 'hello'
+    else {
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 8192)
+        binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      body = btoa(binary)
+    }
+    let lane = this.lanes.get(topic)
+    if (!lane) this.lanes.set(topic, (lane = { times: [], queue: [] }))
+    if (
+      kind === 'alive' &&
+      (lane.queue.length || Date.now() - lane.times.at(-1) < 800)
+    )
+      return
+    if (kind === 'state' || kind === 'move')
+      lane.queue = lane.queue.filter((e) => e.kind !== kind)
+    if (lane.queue.length >= 30) return this.socket.close()
+    lane.queue.push({ kind, event, body })
+    this.drain(topic, lane)
+  }
+  // One publish and one delivery per packet. Across four leases, max
+  // 4 * (6 downstream + 5 upstream) * 2 = 88 broadcast events per second.
+  drain(topic, lane) {
+    if (lane.timer || !this.ready) return
+    const t = Date.now()
+    lane.times = lane.times.filter((sent) => t - sent < 1010)
+    while (lane.queue.length && lane.times.length < (this.teacher ? 6 : 5)) {
+      const { event, body } = lane.queue.shift()
+      this.write(topic, 'broadcast', {
+        type: 'broadcast',
+        event,
+        payload: body,
+      })
+      lane.times.push(t)
+    }
+    if (lane.queue.length)
+      lane.timer = setTimeout(
+        () => {
+          lane.timer = null
+          this.drain(topic, lane)
+        },
+        Math.max(1, 1010 + lane.times[0] - t),
+      )
+  }
+  cleanup() {
+    this.ready = false
+    clearTimeout(this.deadline)
+    clearTimeout(this.retry)
+    clearInterval(this.repeat)
+    clearInterval(this.heartbeat)
+    this.ping = null
+    for (const lane of this.lanes.values()) clearTimeout(lane.timer)
+    this.lanes.clear()
+    this.routes.clear()
+    for (const c of this.channels.values()) c.close()
+  }
+  stop() {
+    if (this.stopped) return
+    this.stopped = true
+    this.cleanup()
+    this.socket.close()
   }
 }
 
@@ -2756,6 +3188,17 @@ return class FactoryLink {
     clearTimeout(this.deadline)
     clearTimeout(this.retry)
     clearTimeout(this.fallback)
+    clearTimeout(this.cloudDelay)
+    clearTimeout(this.fetchResult)
+    clearInterval(this.readyRetry)
+    this.readyValue = this.desiredReady = undefined
+    if (this.record && !this.record.closing) this.record.stopped = true
+    this.record =
+      this.cloud =
+      this.roomID =
+      this.verified =
+      this.checkRound =
+        null
     clearInterval(this.resend)
     this.hadStudents = false
     this.autoPaused = false
@@ -2763,6 +3206,9 @@ return class FactoryLink {
     this.buses = null
     this.peer?.destroy()
     this.peer = null
+    for (const conn of this.links.keys())
+      if (conn.pc && !conn.relay) conn.close()
+    if (this.channel?.pc && !this.channel.relay) this.channel.close()
     this.links.clear()
     this.lastMove = null
     this.motion = this.teamMotion = null
@@ -2824,6 +3270,18 @@ return class FactoryLink {
           return
         this.lastMove = { x: m.x, y: m.y, at: t }
       } else this.lastMove = null
+      // Only teachers advertising explicit state support can safely
+      // receive retries. Older builds toggle instead of setting a value.
+      if (m.op === 'ready' && this.readyValue !== undefined) {
+        m.value = this.desiredReady = !this.readyValue
+        clearInterval(this.readyRetry)
+        let left = 5
+        this.readyRetry = setInterval(() => {
+          if (!left-- || !this.channel?.open)
+            return clearInterval(this.readyRetry)
+          this.channel.send(m)
+        }, 850)
+      }
       this.motion?.input(m)
       this.channel.send(m)
       return
@@ -2866,7 +3324,7 @@ return class FactoryLink {
       this.connectStudent(m)
     }
   }
-  startHost(m, saved, attempt = 0) {
+  async startHost(m, saved, attempt = 0) {
     const t = time()
     if (saved) {
       saved.room.time = t
@@ -2884,7 +3342,7 @@ return class FactoryLink {
     this.notify(
       saved
         ? '같은 방과 자리를 복구하고 있어요…'
-        : '직접 연결과 중계 서버 두 곳을 확인하고 있어요…',
+        : '수업 방을 열고 연결 상태를 확인하고 있어요…',
     )
     // A verified broker is enough to open a room even if the PeerJS
     // directory is unreachable. Never allocate seats on a half-open route.
@@ -2911,6 +3369,31 @@ return class FactoryLink {
           !!saved,
         )
     }, 14000)
+    if (useSeoul && host.r.code.length === 6) {
+      const record = (this.record = new ClassRecord(host.r, (paths) => {
+        if (!current() || record.closing) return
+        this.cloud?.stop()
+        this.buses = this.buses.filter((b) => !b.realtime)
+        this.cloud = new SeoulBus(paths, true, accept, activate)
+        this.buses.push(this.cloud)
+      }))
+      const initial = {
+        phase: host.r.phase,
+        round: host.r.round,
+        list: game.standings(),
+      }
+      const status = await record.sync(initial)
+      if (!current()) return
+      if (status === 'conflict') {
+        if (saved || attempt >= 4)
+          return this.fail(
+            '이미 사용 중인 방 번호입니다. 새 수업 방을 열어 주세요.',
+            !!saved,
+          )
+        this.teardown()
+        return this.startHost(m, null, attempt + 1)
+      }
+    }
     if (typeof mqtt !== 'undefined') {
       for (const url of gateways) {
         try {
@@ -2996,6 +3479,7 @@ return class FactoryLink {
         if (
           !['lookup', 'join', 'restore'].includes(m.op) ||
           m.code !== this.host.r.code ||
+          (m.roomID && this.record?.id && m.roomID !== this.record.id) ||
           m.key === this.host.key
         )
           return drop()
@@ -3028,6 +3512,7 @@ return class FactoryLink {
         }
         if (m.op === 'seated') {
           if (client.waitSeat) {
+            conn.seated = true
             client.waitSeat = false
             conn.send(this.game.output(client.ws).messages.at(-1))
           }
@@ -3057,6 +3542,8 @@ return class FactoryLink {
   requestSeat(m) {
     this.busy = true
     this.pending = m
+    if (this.roomID) m.roomID = this.roomID
+    else delete m.roomID
     this.notify(
       m.op === 'restore'
         ? '기존 자리를 확인하고 있어요…'
@@ -3112,6 +3599,13 @@ return class FactoryLink {
           resume,
         )
     }
+    const seoul = useSeoul && m.code.length === 6
+    if (seoul && typeof Peer !== 'undefined')
+      findClass(m.code)
+        .then((r) => {
+          if (current() && r?.id) this.roomID = r.id
+        })
+        .catch(() => {})
     this.lost = lost
     this.deadline = setTimeout(lost, attempt ? 11000 : 9000)
     // Probe with a read-only lookup first. A WebSocket open or public-key
@@ -3135,6 +3629,7 @@ return class FactoryLink {
         if (!this.channel) {
           if (!Array.isArray(msg.choices)) return
           this.channel = conn
+          clearTimeout(this.cloudDelay)
           clearTimeout(this.fallback)
           for (const bus of this.buses) if (bus !== conn.bus) bus.stop()
           if (conn.relay) this.peer?.destroy()
@@ -3160,13 +3655,42 @@ return class FactoryLink {
         if (msg.auth) {
           if (conn.relay) conn.send({ op: 'seated' })
           if (this.joined) return
+          if (conn.bus?.realtime) {
+            try {
+              sessionStorage.setItem('ns-seoul', JSON.stringify(this.lease))
+            } catch {}
+          }
           this.studentKey = msg.auth
           this.joined = true
+          if (conn.relay && seoul) {
+            conn.seated = true
+            conn.negotiate().catch(() => {})
+          }
           msg.student = true
         }
         if (msg.choices && this.pending.op !== 'lookup') return
         if (msg.phase) {
+          this.readyValue =
+            msg.phase === 'lobby' && msg.readySet
+              ? msg.seats?.[msg.a]?.[msg.b]?.[2]
+              : undefined
+          if (
+            this.readyValue === undefined ||
+            this.readyValue === this.desiredReady
+          ) {
+            clearInterval(this.readyRetry)
+            this.desiredReady = undefined
+          }
           msg.viaRelay = !!conn.relay
+          msg.seoulRelay = !!(conn.relay && conn.bus?.realtime)
+          if (seoul && msg.phase === 'result') {
+            this.checkResult(msg, current)
+            msg.synced = this.verified === msg.round
+          } else if (msg.phase !== 'result') {
+            this.verified = null
+            this.checkRound = null
+            clearTimeout(this.fetchResult)
+          }
           if (typeof document !== 'undefined') {
             this.motion ??= new LocalMotion()
             this.motion.update(msg)
@@ -3176,27 +3700,56 @@ return class FactoryLink {
       })
       const lookup = () => {
         if (!current() || this.channel || !conn.open) return
-        conn.send({ op: 'lookup', code: m.code })
+        conn.send({ op: 'lookup', code: m.code, roomID: this.roomID })
         setTimeout(lookup, 1600)
       }
       lookup()
     }
-    const relay = () => {
+    const backup = () => {
       if (
         !current() ||
         this.channel ||
-        this.buses.length ||
+        this.buses.some((b) => !b.realtime) ||
         typeof mqtt === 'undefined'
       )
         return
-      this.notify('두 중계 서버를 통해 교사 응답을 확인하고 있어요…')
+      this.notify('다른 중계 경로로 교사 응답을 확인하고 있어요…')
       for (const url of gateways) {
         try {
           this.buses.push(new RelayBus(url, m.code, false, probe))
         } catch {}
       }
     }
-    this.fallback = setTimeout(relay, attempt ? 0 : 550)
+    let requested = false
+    const relay = () => {
+      if (!current() || this.channel || requested) return
+      requested = true
+      if (!seoul) return backup()
+      // An interrupted student can reclaim their own lease even with four
+      // seats in use. Each connection still negotiates a fresh key.
+      let id = this.lease?.code === m.code ? this.lease.id : ID()
+      if (m.op === 'restore') {
+        try {
+          const previous =
+            this.lease?.code === m.code
+              ? this.lease
+              : JSON.parse(sessionStorage.getItem('ns-seoul'))
+          if (previous?.code === m.code && previous?.id) id = previous.id
+        } catch {}
+      }
+      this.lease = { id, code: m.code }
+      this.notify('서울 중계 서버로 교사에게 연결하고 있어요…')
+      this.cloudDelay = setTimeout(backup, 2200)
+      findClass(m.code, id)
+        .then((r) => {
+          if (!current() || this.channel) return
+          if (!r?.path) return backup()
+          this.roomID = r.id
+          this.buses.push(new SeoulBus([r.path], false, probe, null, id))
+        })
+        .catch(backup)
+    }
+    this.fallback = setTimeout(relay, attempt ? 0 : seoul ? 850 : 550)
     if (typeof Peer === 'undefined') return relay()
     try {
       const peer = (this.peer = new Peer('nsplayer-' + ID(), rtcOptions))
@@ -3215,6 +3768,33 @@ return class FactoryLink {
     } catch {
       relay()
     }
+  }
+  checkResult(m, current) {
+    if (this.checkRound === m.round) return
+    this.checkRound = m.round
+    const check = async () => {
+      let room
+      try {
+        room = await findClass(m.code)
+      } catch {}
+      if (!current() || this.checkRound !== m.round) return
+      if (
+        room &&
+        (!this.roomID || room.id === this.roomID) &&
+        resultMatches(m, room.report)
+      ) {
+        this.verified = m.round
+        this.message({ ...m, synced: true })
+        return
+      }
+      if (tries < 7)
+        this.fetchResult = setTimeout(
+          check,
+          Math.min(15000, 1000 * 2 ** tries++),
+        )
+    }
+    let tries = 0
+    this.fetchResult = setTimeout(check, 650 + Math.random() * 900)
   }
   flush(partial = false) {
     if (!this.host) return
@@ -3285,7 +3865,17 @@ return class FactoryLink {
     for (const m of this.game.output(this.host, standings).messages) {
       if (m.phase && this.teacher) {
         const seats = [...this.links.entries()].filter(([_, v]) => v.ws?.r)
+        const seoul = seats.filter(([c]) => c.relay && c.bus?.realtime)
+        if (this.record) {
+          this.record.sync(m, this.cloud ? [...this.cloud.channels.keys()] : [])
+          m.synced =
+            this.record.saved === JSON.stringify(reportFor(m)) &&
+            t - this.record.last < 20000
+        }
         m.network = {
+          seoul: seoul.length,
+          synced: !!this.record?.last && t - this.record.last < 20000,
+          seoulReady: !!this.cloud?.ready,
           direct: !!this.peer?.open,
           relays: this.buses.filter((bus) => bus.ready).length,
           viaRelay: seats.filter(([c]) => c.relay).length,
@@ -3297,6 +3887,7 @@ return class FactoryLink {
       this.message(m)
     }
     if (!this.host.r) {
+      this.record?.close()
       sessionStorage.removeItem(savedRoom)
       setTimeout(
         () => {

@@ -104,7 +104,23 @@ async function test() {
   console.log(
     'PASS · relay only, 32 seats, lost initial auth, no duplicate seats',
   )
-  for (const p of players) p.act('ready')
+  // Lose one readiness message and deliver another twice.
+  let lostReady = false
+  for (const [i, p] of players.entries()) {
+    const send = p.channel.send.bind(p.channel)
+    p.channel.send = (msg, ...args) => {
+      if (msg.op === 'ready') {
+        if (!i && !lostReady) {
+          lostReady = true
+          return
+        }
+        if (i === 1) send(msg, ...args)
+      }
+      return send(msg, ...args)
+    }
+    p.act('ready')
+  }
+  assert.ok(lostReady)
   await until(() => h.state.seats.flat().every((v) => v[2]))
   h.act('start')
   await until(() => players.every((p) => p.state.phase === 'work'))

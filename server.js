@@ -294,6 +294,7 @@ function snapshot(r, ws, list) {
     warn: now() - r.last >= 3300000,
     up: t.up,
   }
+  if (r.phase === 'lobby') data.readySet = true
   if (teacher || r.phase === 'lobby' || r.phase === 'result') data.list = list
   else data.total = list[a].score
   if (teacher || r.phase === 'lobby')
@@ -537,7 +538,8 @@ function handle(ws, m) {
     if (g.lesson.step === 6 && l.progress < 28) return
     if (g.lesson.step === 9 && l.stage < 4) return
   }
-  if (r.phase === 'lobby' && op === 'ready') s.ready = !s.ready
+  if (r.phase === 'lobby' && op === 'ready')
+    s.ready = typeof m.value === 'boolean' ? m.value : !s.ready
   if (r.paused || r.resume) return
   if (
     r.phase === 'vote' &&

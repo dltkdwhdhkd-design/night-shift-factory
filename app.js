@@ -798,17 +798,25 @@ function routeInfo(s) {
     if (s.viaRelay === undefined) return ''
     return (
       '<span class="route-info">' +
-      (s.viaRelay ? '중계 연결됨' : '직접 연결됨') +
+      (s.seoulRelay
+        ? '서울 중계 연결됨'
+        : s.viaRelay
+          ? '보조 중계 연결됨'
+          : '직접 연결됨') +
       '</span>'
     )
   }
   const n = s.network
   if (!n) return ''
-  const info = n.relays
-    ? '중계 ' + n.relays + '곳 연결됨'
-    : n.direct
-      ? '직접 연결만 가능 · 중계 확인 중'
-      : '연결 복구 중'
+  const info = n.synced
+    ? n.seoulReady
+      ? '서울 서버 연결됨'
+      : '서울 점수 동기화 중'
+    : n.relays
+      ? '중계 ' + n.relays + '곳 연결됨'
+      : n.direct
+        ? '직접 연결만 가능 · 중계 확인 중'
+        : '연결 복구 중'
   return (
     '<div class="route-info' +
     (!n.relays ? ' waiting' : '') +
@@ -816,8 +824,10 @@ function routeInfo(s) {
     info +
     '<span>직접 ' +
     (n.online - n.viaRelay) +
-    '명 · 중계 ' +
-    n.viaRelay +
+    '명 · 서울 중계 ' +
+    (n.seoul || 0) +
+    '명 · 보조 중계 ' +
+    (n.viaRelay - (n.seoul || 0)) +
     '명</span></div>'
   )
 }
@@ -1029,6 +1039,9 @@ function result(s) {
     )
   return (
     finishBanner('야간조 결산') +
+    (s.synced === true
+      ? '<div class="route-info"><i></i>서울 서버와 모둠별 점수 일치</div>'
+      : '') +
     (s.teacher
       ? '<div class="row">' +
         btn('모둠 CSV', 'csv(false)') +

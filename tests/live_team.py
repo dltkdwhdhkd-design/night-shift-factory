@@ -4,7 +4,12 @@ import os, time
 from playwright.sync_api import sync_playwright
 
 url = os.environ["URL"]
-assert url.startswith("https://dltkdwhdhkd-design.github.io/night-shift-factory/")
+assert url.startswith(
+    (
+        "https://dltkdwhdhkd-design.github.io/night-shift-factory/",
+        "http://127.0.0.1:3172/?seoul=1",
+    )
+)
 start = time.time()
 
 
@@ -27,6 +32,9 @@ with sync_playwright() as w:
         p.set_default_timeout(30000)
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.route("**/peerjs.min.js", lambda r: r.abort())
+        p.add_init_script("window.RTCPeerConnection=undefined")
+        if os.getenv("SEOUL"):
+            p.route("**/mqtt.min.js", lambda r: r.abort())
         p.goto(link)
         p.wait_for_function("ws?.readyState===1")
         return p
@@ -48,6 +56,8 @@ with sync_playwright() as w:
     players.sort(key=lambda p: p.evaluate("state.b"))
     h.wait_for_function("state.seats.flat().filter(s=>s[2]).length===4")
     log("ready", h.evaluate("state.network"))
+    if os.getenv("SEOUL"):
+        assert h.evaluate("state.network.seoul===4&&state.network.synced")
     h.click("text=근무 시작")
     for p in players:
         p.wait_for_function('state?.phase==="work"')
@@ -126,7 +136,9 @@ with sync_playwright() as w:
             student=listen.evaluate("incoming"),
             frames=[v[0] for v in frames],
             commands=commands,
-            relay=listen.evaluate("ws.channel.bus.client.options.hostname"),
+            relay=listen.evaluate(
+                "ws.channel.bus.realtime?'Supabase':ws.channel.bus.client.options.hostname"
+            ),
         )
         Path(os.environ["TIMELINE"]).write_text(json.dumps(timeline))
     print(
@@ -143,6 +155,11 @@ with sync_playwright() as w:
     h.evaluate('send("end")')
     for p in players:
         p.wait_for_function('state.phase==="result"')
+    if os.getenv("SEOUL"):
+        for p in players:
+            p.wait_for_function("state.synced===true")
+        h.wait_for_function("state.synced===true")
+        log("PASS checked team scores")
     h.evaluate('send("close")')
     for p in players:
         p.wait_for_function("!state")

@@ -102,8 +102,97 @@ class RelayChannel {
   close() {
     if (!this.open) return
     this.open = false
-    this.bus.channels.delete(this.id)
+    clearTimeout(this.iceLimit)
+    this.pc?.close()
+    if (this.bus.channels.get(this.id) === this)
+      this.bus.channels.delete(this.id)
     this.events.close?.()
+  }
+  // If the public PeerJS directory is unreachable, use the encrypted seat
+  // for a second WebRTC negotiation. The original seat keeps playing during
+  // ICE gathering. Only switch once both ends have a working DataChannel.
+  async negotiate(sdp) {
+    if (
+      !this.open ||
+      !this.relay ||
+      !this.seated ||
+      typeof RTCPeerConnection === 'undefined'
+    )
+      return
+    const teacher = this.bus.teacher
+    if (sdp !== undefined) {
+      if (
+        typeof sdp !== 'string' ||
+        sdp.length > 2200 ||
+        !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel\r?$/m.test(
+          sdp,
+        ) ||
+        sdp.match(/^m=/gm)?.length !== 1
+      )
+        return
+      if (!teacher) {
+        if (this.pc?.signalingState === 'have-local-offer')
+          await this.pc.setRemoteDescription({ type: 'answer', sdp })
+        return
+      }
+    }
+    if (this.pc || (teacher && !sdp)) return
+    const pc = (this.pc = new RTCPeerConnection(rtcOptions.config))
+    this.iceLimit = setTimeout(() => {
+      if (this.relay) pc.close()
+    }, 11000)
+    const bind = (dc) => {
+      if (this.candidate || !this.open || dc.label !== 'ns3') return dc.close()
+      this.candidate = dc
+      dc.binaryType = 'arraybuffer'
+      dc.onopen = () => dc.send(new Uint8Array([1]))
+      dc.onmessage = ({ data }) => {
+        if (
+          !this.open ||
+          !(data instanceof ArrayBuffer) ||
+          data.byteLength > (teacher ? 2800 : 65536)
+        )
+          return
+        const bytes = new Uint8Array(data)
+        if (bytes.length === 1 && bytes[0] === 1 && this.relay) {
+          clearTimeout(this.iceLimit)
+          this.dataChannel = dc
+          this.relay = false
+          this.bus.frames.delete(this.id)
+          this.bus.channels.delete(this.id)
+          if (!teacher) this.bus.stop()
+        } else this.read(teacher ? this.up : this.down, bytes)
+      }
+      dc.onclose = () => {
+        if (!this.relay) this.close()
+      }
+      if (dc.readyState === 'open') dc.onopen()
+    }
+    if (teacher) {
+      pc.ondatachannel = (e) => bind(e.channel)
+      await pc.setRemoteDescription({ type: 'offer', sdp })
+    } else bind(pc.createDataChannel('ns3'))
+    await pc.setLocalDescription(
+      teacher ? await pc.createAnswer() : await pc.createOffer(),
+    )
+    if (pc.iceGatheringState !== 'complete')
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1450)
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') {
+            clearTimeout(timer)
+            resolve()
+          }
+        }
+      })
+    const local = pc.localDescription?.sdp
+    if (
+      this.open &&
+      this.relay &&
+      local?.includes('a=candidate:') &&
+      local.length <= 2200
+    )
+      this.send({ rtc: local }, true)
   }
   send(msg, urgent = false) {
     if (!this.open) return
@@ -124,6 +213,7 @@ class RelayChannel {
         'vote',
         'leave',
       ].includes(msg.op)
+    const kind = msg.phase ? 'state' : msg.op
     const n = ++this.sent
     // Opt in on the seat request, so old and new Pages builds interoperate.
     if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
@@ -147,9 +237,10 @@ class RelayChannel {
         const bytes = new Uint8Array(12 + cipher.byteLength)
         bytes.set(iv)
         bytes.set(new Uint8Array(cipher), 12)
+        if (!this.relay) return this.dataChannel.send(bytes)
         if (grouped) return this.bus.enqueue(this, bytes, reliable, n)
         if (this.bus.teacher) this.bus.frames.delete(this.id)
-        this.bus.publish(topic, bytes, reliable)
+        this.bus.publish(topic, bytes, reliable, kind)
         // Repeat the exact final packet while the host drains its socket.
         // The receiver deduplicates by sequence and stops on the first copy.
         if (final)
@@ -177,7 +268,11 @@ class RelayChannel {
         this.received = n
         if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore')) {
           this.compact = msg.compact === 2
-          this.batch = this.compact && msg.batch === 1
+          this.batch = !this.bus.realtime && this.compact && msg.batch === 1
+        }
+        if (msg?.rtc && this.seated && this.relay) {
+          this.negotiate(msg.rtc).catch(() => {})
+          return
         }
         const decoded = this.bus.teacher ? msg : expand(msg)
         if (decoded) this.events.data?.(decoded)
@@ -185,8 +280,51 @@ class RelayChannel {
       .catch(() => {}) // Ignore forged or malformed public broker traffic.
   }
 }
-class RelayBus {
+class EncryptedBus {
+  async handshake(bytes) {
+    if (bytes.length > 512) return
+    const { id, pub } = JSON.parse(decode.decode(bytes))
+    if (
+      typeof id !== 'string' ||
+      !/^[-a-f0-9]{36}$/.test(id) ||
+      this.pending.has(id)
+    )
+      return
+    if (!this.teacher && (this.id !== id || !this.pair || this.channels.size))
+      return
+    const old = this.channels.get(id)
+    const reconnect =
+      old && this.realtime && this.teacher && pub?.x && old.peerX !== pub.x
+    if (old && !reconnect) {
+      if (this.teacher && old.reply)
+        this.publish(this.root + '/reply/' + id, old.reply)
+      return
+    }
+    if (this.pending.size + this.channels.size >= 128) return
+    this.pending.add(id)
+    try {
+      const pair = this.teacher ? await exchange() : this.pair
+      const key = await pair.derive(pub)
+      if (this.stopped || !this.ready) return
+      if (!this.teacher) clearInterval(this.repeat)
+      // A restored lease uses a fresh key. Keep the old channel until
+      // the new key has been validated.
+      if (reconnect) old.close()
+      const ch = new RelayChannel(this, id, key)
+      ch.peerX = pub.x
+      this.accept(ch)
+      if (this.teacher && ch.open) {
+        ch.reply = JSON.stringify({ id, pub: pair.pub })
+        this.publish(this.root + '/reply/' + id, ch.reply)
+      }
+    } finally {
+      this.pending.delete(id)
+    }
+  }
+}
+class RelayBus extends EncryptedBus {
   constructor(url, code, teacher, accept, onReady) {
+    super()
     this.root = 'nsfactory/v2/' + code
     this.teacher = teacher
     this.channels = new Map()
@@ -336,40 +474,6 @@ class RelayBus {
   publish(topic, bytes, reliable = false) {
     if (!this.stopped && this.client.connected)
       this.client.publish(topic, bytes, { qos: reliable ? 1 : 0 })
-  }
-  async handshake(bytes) {
-    if (bytes.length > 512) return
-    const { id, pub } = JSON.parse(decode.decode(bytes))
-    if (
-      typeof id !== 'string' ||
-      !/^[-a-f0-9]{36}$/.test(id) ||
-      this.pending.has(id)
-    )
-      return
-    if (!this.teacher && (this.id !== id || !this.pair || this.channels.size))
-      return
-    const old = this.channels.get(id)
-    if (old) {
-      if (this.teacher && old.reply)
-        this.publish(this.root + '/reply/' + id, old.reply)
-      return
-    }
-    if (this.pending.size + this.channels.size >= 128) return
-    this.pending.add(id)
-    try {
-      const pair = this.teacher ? await exchange() : this.pair
-      const key = await pair.derive(pub)
-      if (this.stopped || !this.ready) return
-      if (!this.teacher) clearInterval(this.repeat)
-      const ch = new RelayChannel(this, id, key)
-      this.accept(ch)
-      if (this.teacher && ch.open) {
-        ch.reply = JSON.stringify({ id, pub: pair.pub })
-        this.publish(this.root + '/reply/' + id, ch.reply)
-      }
-    } finally {
-      this.pending.delete(id)
-    }
   }
   stop() {
     if (this.stopped) return

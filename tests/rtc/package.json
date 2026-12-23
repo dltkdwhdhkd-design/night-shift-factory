@@ -2,7 +2,7 @@
   "name": "night-shift-rtc-tests",
   "private": true,
   "scripts": {
-    "test": "node classroom.cjs && node relay.cjs",
+    "test": "node classroom.cjs && node relay.cjs && node upgrade.cjs",
     "test:relay": "node relay.cjs"
   },
   "devDependencies": {

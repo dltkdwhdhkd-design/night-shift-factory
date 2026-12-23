@@ -47,7 +47,7 @@ def run():
             p.route("**/peerjs.min.js", lambda r: r.abort())
             p.goto(addr)
             p.wait_for_function("ws?.readyState===1")
-            p.evaluate("window.Peer=undefined")
+            p.evaluate("window.Peer=window.RTCPeerConnection=undefined")
             if not live:
                 p.evaluate(
                     """([url,delay])=>{const orig=mqtt.connect; window.mqtt={connect(address,opts){
@@ -97,7 +97,9 @@ def run():
             "start",
             h.evaluate("state.network"),
             "relay",
-            p.evaluate("ws.channel.bus.client.options.hostname"),
+            p.evaluate(
+                "ws.channel.bus.realtime?'Supabase':ws.channel.bus.client.options.hostname"
+            ),
             "CPU",
             os.getenv("CPU", "1"),
             "DELAY",
