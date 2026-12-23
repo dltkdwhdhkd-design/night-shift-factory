@@ -96,7 +96,7 @@ function guide() {
     '야간조 작업 수첩',
     '<p>각자 맡은 일을 하되 동료의 설비도 쓸 수 있어요. 출고한 제품만 점수를 받습니다.</p>' +
       roles.map((r, i) => '<p><b>' + r + '</b>　' + help[i] + '</p>').join('') +
-      '<div class="divider"></div><p>설비 클릭으로 이동과 사용이 가능합니다. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
+      '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
 }
@@ -168,7 +168,7 @@ function make() {
 function join() {
   show(
     '출근하기',
-    '<form onsubmit="event.preventDefault();enter()"><label>방 번호<input id="code" maxlength="4" inputmode="numeric" placeholder="네 자리 코드" required></label><label>별명<input id="nick" maxlength="8" placeholder="한글·영문·숫자 2~8자" required></label><button class="gold wide">빈자리 찾기 →</button></form>' +
+    '<form onsubmit="event.preventDefault();enter()"><label>방 번호<input id="code" maxlength="4" inputmode="numeric" placeholder="네 자리 코드" required></label><label>별명 <small>실명 대신 별명을 사용하세요</small><input id="nick" maxlength="8" placeholder="한글·영문·숫자 2~8자" required></label><button class="gold wide">빈자리 찾기 →</button></form>' +
       btn('직접 자리 고르기', 'lookup()', 'wide') +
       '<div id="pick"></div>',
   )
@@ -215,7 +215,13 @@ function connect() {
   ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/play')
   ws.onopen = () => {
     $('net').textContent = '● 서버 연결됨'
+    const inviteCode = location.hash.match(/^#join=(\d{4})$/)?.[1]
     if (sessionStorage.shift) restore()
+    else if (inviteCode) {
+      join()
+      $('code').value = inviteCode
+      $('nick').focus()
+    }
   }
   ws.onclose = () => {
     $('net').textContent = '서버 재연결 중'
@@ -257,6 +263,8 @@ function connect() {
       )
     }
     if (m.auth) {
+      if (location.hash.startsWith('#join='))
+        history.replaceState(null, '', location.pathname)
       sessionStorage.shift = localStorage.lastShift = JSON.stringify({
         key: m.auth,
         code: m.code,
@@ -407,6 +415,17 @@ function seat(a, b) {
   lastUI = ''
   render()
 }
+async function invite() {
+  const url = location.origin + location.pathname + '#join=' + state.code
+  try {
+    await navigator.clipboard.writeText(url)
+    toast('초대 링크를 복사했어요')
+  } catch {
+    show('학생 초대 링크', '<input readonly id="invitation">')
+    $('invitation').value = url
+    $('invitation').select()
+  }
+}
 function lobby(s) {
   let n = s.list.reduce((a, b) => a + b.num, 0)
   return (
@@ -421,6 +440,7 @@ function lobby(s) {
     '명</p>' +
     (s.teacher
       ? '<div class="row">' +
+        btn('초대 링크 복사', 'invite()', 'mint') +
         btn('− 모둠', "send('resize')") +
         btn('+ 모둠', "send('resize',{add:true})") +
         btn('좌석 관리', 'manage()') +
@@ -732,7 +752,9 @@ function order(g, l, i) {
     '트럭에 싣기',
   ][l.stage]
   return btn(
-    '<b>' +
+    '<canvas class="order-icon" id="icon' +
+      i +
+      '" width="96" height="96" aria-hidden="true"></canvas><b>' +
       l.uid +
       '　' +
       r.label +
@@ -749,51 +771,112 @@ function order(g, l, i) {
     "send('ping',{n:" + i + '})',
   )
 }
-function advice(g, p) {
-  if (p.msg) return p.msg
-  if (p.job) return machineNames[p.job.id] + ' 중 · Space 취소'
-  if (p.auto) return machineNames[p.auto] + ' 이동 중'
-  if (p.h.length) {
-    let h = p.h[0]
-    return ['A', 'B'].includes(h)
-      ? '오른쪽 트럭으로 출고'
-      : h === 'PACK'
-        ? '전원에 연결하세요'
-        : ['H', 'S'].includes(h)
-          ? '맞는 포장대에 놓으세요'
-          : '투입구에 넣으세요'
+// Compute a concrete next action from the live order, hand and incident state.
+function task(g, p) {
+  const h = p.h[0],
+    lines = g.lines.filter((l) => l.stage).sort((a, b) => a.end - b.end)
+  const open = lines.filter((l) => l.stage === 1)
+  const needsBox = (l) => rules.recipes.find((v) => v.id === l.toy).box
+  const tip = (id, msg) => ({ id, msg })
+  if (p.job) return tip(p.job.id, machineNames[p.job.id] + ' 중 · Space 취소')
+  if (p.auto) return tip(p.auto, machineNames[p.auto] + ' 이동 중')
+  if (h === 'A' || h === 'B')
+    return tip('TRUCK', '오른쪽 트럭에 ' + h + ' 제품을 실으세요')
+  if (h === 'PACK') {
+    let l = open.find((l) => !l.power)
+    return l
+      ? tip('POWER_' + l.id, l.id + ' 전원에 충전팩을 연결하세요')
+      : tip(null, '새 주문을 기다리거나 R로 반납하세요')
   }
-  if (g.practice && g.t >= 600 && g.t < 800)
-    return 'B 주문 카드를 눌러 도움 요청'
-  if (g.practice && g.events.jamA) return 'A 수리 지점을 클릭하세요'
-  if (g.practice && g.t >= 1500 && g.heat >= 85) return '냉각기를 사용하세요'
-  let l = g.lines.find(
+  if (h === 'H' || h === 'S') {
+    let l = lines.find((l) => !l.box && needsBox(l) === h)
+    return l
+      ? tip('PACK_' + l.id, l.id + ' 포장대에 ' + goods[h] + ' 상자를 놓으세요')
+      : tip(null, '맞는 주문이 없어요 · R로 반납')
+  }
+  if (h || p.role === 0) {
+    const l = open.find((l) =>
+      h ? p.h.some((k) => l.need.includes(k)) : l.need.length,
+    )
+    if (l) {
+      let need = l.need.slice()
+      for (const k of p.h) if (need.includes(k)) need.splice(need.indexOf(k), 1)
+      if (need.length && p.h.length < (p.role === 0 ? 2 : 1))
+        return tip(
+          need[0],
+          l.id + ' 주문 · ' + goods[need[0]] + ' 창고를 클릭하세요',
+        )
+      return tip('IN_' + l.id, l.id + ' 투입구에 원료를 넣으세요')
+    }
+    if (h) return tip(null, '필요 없는 짐은 R을 길게 눌러 반납')
+  }
+  const press = lines.find(
     (l) => l.stage === 2 && l.op === state.b && l.hit === null,
   )
-  if (l) return '가동 2초에 Space로 정밀 입력'
-  if (p.target) return 'Space · ' + machineNames[p.target]
-  if (g.t < 130) return help[p.role]
-  let active = g.lines.filter((l) => l.stage)
-  let first = active.find((l) => l.stage === 1)
-  return [
-    first?.need.length
-      ? first.id + '에 ' + goods[first.need[0]] + ' 필요'
-      : '옆 선을 도와주세요',
-    first
-      ? '형 ' +
-        rules.recipes.find((v) => v.id === first.toy).mold +
-        ' 선택 후 가동'
-      : '이송을 확인하세요',
-    g.heat >= 70 ? '냉각기로 열을 낮추세요' : '충전팩을 준비하세요',
-    active.find((l) => !l.box)
-      ? goods[
-          active.find((l) => !l.box).toy === 'D' ||
-          active.find((l) => !l.box).toy === 'V'
-            ? 'S'
-            : 'H'
-        ] + ' 상자 준비'
-      : '제품 도착 후 포장',
-  ][p.role]
+  if (press && !g.events.power)
+    return tip('PRESS_' + press.id, '초록 구간에서 정밀 버튼 또는 Space')
+  if (g.events.power && (p.role === 2 || g.practice))
+    return tip('FUSE', '위쪽 차단기를 복구하세요')
+  if (
+    !g.events.power &&
+    g.heat &&
+    !g.cool &&
+    (g.lock || (g.heat >= 70 && (p.role === 2 || g.practice)))
+  )
+    return tip('COOL', '냉각 팬을 눌러 열을 40 낮추세요')
+  if (p.role === 2 || g.practice) {
+    for (let l of g.lines)
+      if (g.events['jam' + l.id])
+        return tip('FIX_' + l.id, l.id + ' 벨트의 빨간 표시를 클릭하세요')
+    for (let k of ['oilW', 'oilE'])
+      if (g.events[k]) return tip(k, '기름을 청소하세요')
+  }
+  if (p.role === 1) {
+    let l = open.find(
+      (l) => l.m !== rules.recipes.find((r) => r.id === l.toy).mold,
+    )
+    if (l) {
+      let n = rules.recipes.find((r) => r.id === l.toy).mold
+      return tip(
+        'PRESS_' + l.id,
+        l.id + ' 프레스 옆에서 숫자 ' + n + '번을 누르세요',
+      )
+    }
+    l = open.find((l) => !l.need.length && l.power)
+    if (l) return tip('PRESS_' + l.id, l.id + ' 프레스 준비 완료 · 눌러서 가동')
+    if (open[0])
+      return tip(
+        'PRESS_' + open[0].id,
+        '원료와 팩이 준비되면 프레스를 누르세요',
+      )
+  }
+  if (p.role === 2 && open.some((l) => !l.power))
+    return tip('GEN', '충전기에서 팩을 만드세요')
+  if (p.role === 3) {
+    let l = lines.find((l) => l.stage === 5 || (l.stage === 4 && l.box))
+    if (l)
+      return tip(
+        'PACK_' + l.id,
+        l.id + ' 포장대를 눌러 ' + (l.stage === 5 ? '제품 수령' : '포장 시작'),
+      )
+    l = lines.find((l) => !l.box)
+    if (l)
+      return tip(
+        'BOX_' + needsBox(l),
+        l.id + ' 주문 · ' + goods[needsBox(l)] + ' 상자를 가져오세요',
+      )
+  }
+  if (g.pings[0])
+    return tip(g.pings[0].id, '도움 요청 · ' + machineNames[g.pings[0].id])
+  return tip(
+    null,
+    p.target
+      ? 'Space · ' + machineNames[p.target]
+      : '다음 주문을 확인하고 동료를 도와주세요',
+  )
+}
+function advice(g, p) {
+  return p.msg || task(g, p).msg
 }
 function patch(id, html) {
   let root = $(id)
@@ -829,7 +912,23 @@ function patch(id, html) {
   }
   sync(root, temp.content)
 }
+function quickUse() {
+  if (!active()) return
+  const g = state.g,
+    p = g.ps[state.b],
+    dest = task(g, p).id
+  if (!dest || p.job || p.auto) return
+  const l = g.lines.find((l) => 'PRESS_' + l.id === dest)
+  if (l?.stage === 2) return action()
+  if (l && p.target === dest) {
+    const mold = rules.recipes.find((r) => r.id === l.toy).mold
+    if (mold !== l.m) return action(mold)
+  }
+  command('go', dest)
+}
 function play(s) {
+  $('play').classList.toggle('observing', s.teacher)
+
   let g = s.g,
     p = g?.ps[s.b],
     list = s.list
@@ -925,6 +1024,13 @@ function play(s) {
     return
   }
   patch('orders', g.lines.map((l, i) => order(g, l, i)).join(''))
+  for (const [i, l] of g.lines.entries()) {
+    const icon = $('icon' + i)
+    if (!icon) continue
+    c = icon.getContext('2d')
+    c.clearRect(0, 0, 96, 96)
+    toy(l.toy, 47, 49, 1.88)
+  }
   let roster = g.ps
     .map(
       (v, i) =>
@@ -987,11 +1093,12 @@ function play(s) {
             l.progress * 1.25 +
             '%"></u></div>'
           : '') +
-        '<span>' +
+        '<button class="tip" onclick="quickUse()">' +
         advice(g, p) +
-        '</span><span class="sp"></span>금형 ' +
+        '</button><span class="sp"></span><span class="mold-title">금형</span>' +
         [1, 2, 3, 4].map((n) => btn(n, 'action(' + n + ')')).join('') +
-        btn('사용', 'action()', 'gold'),
+        btn(p.job ? '취소' : l ? '정밀' : '사용', 'action()', 'gold') +
+        '<button class="return" onpointerdown="returnStart(event)" onlostpointercapture="returnStop()">반납</button>',
     )
   } else
     patch(
@@ -1083,7 +1190,8 @@ function action(mold) {
   command('use', id, mold)
 }
 $('factory').onmousemove = (e) => {
-  if (state?.g) hoverId = hitMachine(e)
+  if (state?.g && !matchMedia('(pointer:coarse)').matches)
+    hoverId = hitMachine(e)
 }
 $('factory').onmouseleave = () => (hoverId = '')
 $('factory').onclick = (e) => {
@@ -1104,6 +1212,15 @@ const dirs = [
   'ArrowLeft',
   'ArrowRight',
 ]
+function returnStart(e) {
+  if (!active()) return
+  e.preventDefault()
+  e.currentTarget.setPointerCapture(e.pointerId)
+  send('return', { down: true })
+}
+function returnStop() {
+  if (active()) send('return', { down: false })
+}
 function move(blur = false) {
   let x = +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft),
     y = +!!(keys.KeyS || keys.ArrowDown) - +!!(keys.KeyW || keys.ArrowUp)

@@ -1,0 +1,1 @@
+{"name":"night-shift-classroom","type":"module","private":true,"scripts":{"build":"node scripts/build.mjs","test":"node scripts/test.mjs"}}

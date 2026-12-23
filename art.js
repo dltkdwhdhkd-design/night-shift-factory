@@ -577,23 +577,20 @@ function draw(g, me, frac) {
     box(x - 27, y - 27, 54, 54, 9, 'transparent', 5, '#fff')
     box(x - 30, y - 30, 60, 60, 10, 'transparent', 2, ink)
   }
-  if (mine && g.practice && g.t < 300) {
-    let dest =
-      mine.auto ||
-      [
-        mine.h.length === 2 ? 'IN_A' : mine.h.length ? 'G' : 'P',
-        'PRESS_A',
-        mine.h.length ? 'POWER_A' : 'GEN',
-        mine.h.length ? 'PACK_A' : 'BOX_S',
-      ][mine.role]
-    let [x, y] = spots[dest]
-    for (let i = 0; i < 4; i++)
+  const dest = mine && task(g, mine).id
+  if (dest && spots[dest] && !mine.job) {
+    const [x, y] = spots[dest],
+      z = low ? 0 : Math.sin(g.t * 0.23) * 3
+    for (let j = 0; j < 4; j++)
       local(
         x,
         y,
         1,
-        () => box(-6, -38, 12, 7, 3, '#ffef85', 2),
-        (Math.PI / 2) * i,
+        () => {
+          box(-33 - z, -33 - z, 17, 6, 3, gold, 1.5)
+          box(-33 - z, -33 - z, 6, 17, 3, gold, 1.5)
+        },
+        (j * Math.PI) / 2,
       )
   }
   for (let [i, p] of g.ps.entries()) {
@@ -642,6 +639,14 @@ function draw(g, me, frac) {
         gold,
       )
     }
+  }
+  const recent = g.log[0]
+  if (recent && recent[1].includes('출고') && g.t - recent[0] < 38) {
+    let rise = low ? 0 : (g.t - recent[0]) * 0.95
+    tag('★ ' + recent[1], 1015, 205 - rise, mint, 19)
+    if (!low)
+      for (let i = 0; i < 10; i++)
+        dot(980 + i * 14, 224 + (i % 3) * 9 - rise, 3, colors[i % 4])
   }
   for (let q of g.pings) {
     let [x, y] = spots[q.id]
@@ -706,7 +711,7 @@ const descriptions = {
 function inspect(g, p) {
   let panel = document.getElementById('detail')
   if (!panel) return
-  let id = hoverId || p?.job?.id || p?.auto || p?.target || 'COOL'
+  let id = hoverId || task(g, p).id || p?.target || 'COOL'
   if (id.startsWith('oil')) id = 'COOL'
   c = panel.getContext('2d')
   c.clearRect(0, 0, 320, 236)
