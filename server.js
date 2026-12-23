@@ -575,6 +575,10 @@ function serve() {
         'rules.json',
         'map.json',
         'art.js',
+        'assets/night.webp',
+        'assets/duck.svg',
+        'assets/title.woff',
+        'assets/jua.woff',
       ].includes(f)
     ) {
       res.writeHead(404)
@@ -584,6 +588,9 @@ function serve() {
       'Content-Type',
       {
         html: 'text/html',
+        webp: 'image/webp',
+        svg: 'image/svg+xml',
+        woff: 'font/woff',
         js: 'text/javascript',
         css: 'text/css',
         json: 'application/json',

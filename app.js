@@ -23,7 +23,7 @@ let ws,
   lastView = 0,
   lastUI = '',
   seatFrom = null,
-  low = false,
+  low = window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   audio,
   vol = 0,
   toastTimer,
@@ -36,6 +36,9 @@ const send = (op, fields = {}) => {
 const sec = (n) => Math.ceil(n / 20),
   clock = (n) =>
     Math.floor(sec(n) / 60) + ':' + String(sec(n) % 60).padStart(2, '0')
+function portrait(i) {
+  return '<i class="avatar role' + i + '" aria-hidden="true"></i>'
+}
 const help = [
   '왼쪽 판재와 기어를 차례로 집고 A 투입구를 누르세요.',
   'A 원료와 팩이 준비되면 형 1에서 가동하고 2초 후 다시 누르세요.',
@@ -86,16 +89,33 @@ function sound() {
   audio ??= new AudioContext()
   audio.resume()
   vol = vol ? 0 : 0.6
-  document
-    .querySelectorAll('.sound')
-    .forEach((x) => (x.textContent = vol ? '음향 끄기' : '음향 켜기'))
+  document.querySelectorAll('.sound').forEach((x) => {
+    const name = vol ? '음향 끄기' : '음향 켜기'
+    const icon = x.querySelector('use')
+    if (icon) {
+      icon.setAttribute('href', vol ? '#volume' : '#muted')
+      x.setAttribute('aria-label', name)
+      x.title = name
+    } else x.textContent = name
+  })
   beep()
 }
 function guide() {
   show(
     '야간조 작업 수첩',
     '<p>각자 맡은 일을 하되 동료의 설비도 쓸 수 있어요. 출고한 제품만 점수를 받습니다.</p>' +
-      roles.map((r, i) => '<p><b>' + r + '</b>　' + help[i] + '</p>').join('') +
+      roles
+        .map(
+          (r, i) =>
+            '<p class="help-role">' +
+            portrait(i) +
+            '<b>' +
+            r +
+            '</b> ' +
+            help[i] +
+            '</p>',
+        )
+        .join('') +
       '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
@@ -124,16 +144,22 @@ function recipes() {
 function practice() {
   show(
     '개인 연습',
-    '<p>120초 동안 세 도우미와 함께합니다. 맡을 역할을 고르세요.</p>' +
+    '<p>120초 동안 세 도우미와 함께할 역할을 고르세요.</p><div class="roles">' +
       roles
         .map((v, i) =>
           btn(
-            '<b>' + v + '</b><br><small>' + help[i] + '</small>',
+            portrait(i) +
+              '<span><b>' +
+              v +
+              '</b><small>' +
+              help[i] +
+              '</small></span>',
             "send('practice',{role:" + i + '})',
-            'wide',
+            'wide role' + i,
           ),
         )
-        .join(''),
+        .join('') +
+      '</div>',
   )
 }
 function createRoom() {
@@ -448,7 +474,9 @@ function lobby(s) {
         '<span class="sp"></span>' +
         btn('근무 시작', 'begin()', 'gold', !n) +
         '</div><small>학생을 선택한 뒤 빈자리를 눌러 옮길 수 있어요. 빈자리는 도우미가 맡습니다.</small>'
-      : '<div class="card"><b>' +
+      : '<div class="card ready">' +
+        portrait(s.b) +
+        '<b>' +
         roles[s.b] +
         '</b>　' +
         help[s.b] +
@@ -462,13 +490,14 @@ function lobby(s) {
     s.seats
       .map(
         (team, a) =>
-          '<div class="card"><h3>' +
+          '<div class="card team"><h3>' +
           (a + 1) +
           '모둠</h3>' +
           team
             .map(([name, on, ready], b) =>
               btn(
-                '<b style="color:' +
+                portrait(b) +
+                  '<b style="color:' +
                   colors[b] +
                   '">' +
                   roles[b] +
@@ -591,10 +620,20 @@ function meeting(s) {
     '</div><p>동률 또는 무투표 시 U3 → U1 → U5 → U4 → U6 → U2 순으로 결정합니다.</p>'
   )
 }
+function finishBanner(title) {
+  return (
+    '<div class="finish"><h2>' +
+    title +
+    '</h2><div class="parade">' +
+    roles.map((_, i) => portrait(i)).join('') +
+    '</div></div>'
+  )
+}
 function result(s) {
   if (s.mode === 'practice')
     return (
-      '<h2>연습 종료</h2><div class="card">출고 <b>' +
+      finishBanner('연습 종료') +
+      '<div class="card record">출고 <b>' +
       s.history[0].ships +
       '개</b> · 정밀 성공 ' +
       s.history[0].hits +
@@ -605,7 +644,7 @@ function result(s) {
       btn('처음으로', "send('leave')", 'gold')
     )
   return (
-    '<h2>야간조 결산</h2>' +
+    finishBanner('야간조 결산') +
     (s.teacher
       ? '<div class="row">' +
         btn('모둠 CSV', 'csv(false)') +
@@ -619,9 +658,11 @@ function result(s) {
       .sort((a, b) => a.rank - b.rank)
       .map(
         (v) =>
-          '<tr><td>' +
+          '<tr class="place' +
           v.rank +
-          '</td><td>' +
+          '"><td><span>' +
+          v.rank +
+          '</span></td><td>' +
           (v.i + 1) +
           '</td><td><b>' +
           v.score +
@@ -947,7 +988,7 @@ function play(s) {
       )
   patch(
     'bar',
-    '<b>' +
+    '<b class="mode">' +
       (s.mode === 'practice'
         ? '개인 연습'
         : s.a +
@@ -960,7 +1001,7 @@ function play(s) {
       (s.mode === 'practice'
         ? g.ships + '개 출고'
         : (s.teacher ? list[s.a].score : s.total) + '점') +
-      '</span><span class="' +
+      '</span><span class="temperature ' +
       (heat >= 70 ? 'bad' : 'green') +
       '">열 ' +
       heat +
@@ -972,34 +1013,35 @@ function play(s) {
       (s.teacher ? controls() : btn('제조법 Tab', 'guide()')) +
       btn('설정 Esc', 'settings()'),
   )
-  patch(
-    'watch',
-    s.teacher
-      ? '<b>교사 관전 · ' +
-          s.code +
-          '</b>' +
-          list
-            .filter((v) => v.active)
-            .map((v) =>
-              btn(
-                v.i +
-                  1 +
-                  '팀　' +
-                  v.score +
-                  '점<br>' +
-                  v.num +
-                  '명 · 봇 ' +
-                  (4 - v.num) +
-                  ' · 열 ' +
-                  v.heat +
-                  (v.events?.length ? ' ⚠' : ''),
-                'view(' + v.i + ')',
-                'wide ' + (s.a === v.i ? 'selected' : ''),
-              ),
-            )
-            .join('')
-      : '',
-  )
+  if (s.teacher || !p)
+    patch(
+      'watch',
+      s.teacher
+        ? '<b>교사 관전 · ' +
+            s.code +
+            '</b>' +
+            list
+              .filter((v) => v.active)
+              .map((v) =>
+                btn(
+                  v.i +
+                    1 +
+                    '팀　' +
+                    v.score +
+                    '점<br>' +
+                    v.num +
+                    '명 · 봇 ' +
+                    (4 - v.num) +
+                    ' · 열 ' +
+                    v.heat +
+                    (v.events?.length ? ' ⚠' : ''),
+                  'view(' + v.i + ')',
+                  'wide ' + (s.a === v.i ? 'selected' : ''),
+                ),
+              )
+              .join('')
+        : '',
+    )
   $('overlay').hidden = !s.paused && !s.resume && s.phase !== 'count' && !!g
   $('overlay').innerHTML =
     '<strong>' +
@@ -1031,43 +1073,49 @@ function play(s) {
     c.clearRect(0, 0, 96, 96)
     toy(l.toy, 47, 49, 1.88)
   }
-  let roster = g.ps
+  const roster = g.ps
     .map(
       (v, i) =>
-        '<div class="divider"></div><b style="color:' +
+        '<div class="member' +
+        (i === s.b ? ' me' : '') +
+        '">' +
+        portrait(v.role) +
+        '<div><b style="color:' +
         colors[v.role] +
         '">' +
-        (i + 1) +
-        ' ' +
         roles[v.role] +
         '</b> ' +
-        (v.bot ? '봇' : i === s.b ? '나' : '') +
-        '<br>' +
+        (v.bot ? '<small>봇</small>' : i === s.b ? '<small>나</small>' : '') +
+        '<span>' +
         (v.h.map((k) => goods[k]).join(' ') || '빈손') +
-        (v.job ? ' · ' + machineNames[v.job.id] : ''),
+        (v.job ? ' · ' + machineNames[v.job.id] : '') +
+        '</span></div></div>',
     )
     .join('')
   patch(
     'side',
     '<b>작업자 현황</b>' +
       roster +
-      '<div class="divider"></div>연속 ' +
+      '<div class="totals">연속 <b>' +
       g.streak +
-      ' · 출고 ' +
+      '</b> · 출고 <b>' +
       g.ships +
-      '<br>정밀 ' +
+      '</b><br>정밀 ' +
       g.hits +
       ' / ' +
-      g.tries,
+      g.tries +
+      '</div>',
   )
   if (p) {
     patch(
       'watch',
       '<canvas id="detail" width="320" height="236"></canvas><div class="divider"></div><b>작업 기록</b><p>' +
-        g.log
-          .slice(0, 2)
-          .map(([t, v]) => '<small>' + clock(t) + '</small> ' + v)
-          .join('<br>') +
+        (g.log.length
+          ? g.log
+              .slice(0, 2)
+              .map(([t, v]) => '<small>' + clock(t) + '</small> ' + v)
+              .join('<br>')
+          : '첫 출고를 기다리는 중') +
         '</p><div class="divider"></div><b>조작 안내</b><p>클릭　이동과 작업<br>WASD　이동<br>Space　사용<br>Shift　돌진 ' +
         (p.cd ? sec(p.cd) + '초' : '') +
         '<br>R 유지　반납<br>Q　도움 요청</p>' +
@@ -1077,7 +1125,8 @@ function play(s) {
     let w = (p.role === 1 ? 15 : 10) + (s.up.includes(2) ? 5 : 0)
     patch(
       'bottom',
-      '<b style="color:' +
+      portrait(p.role) +
+        '<b style="color:' +
         colors[p.role] +
         '">' +
         roles[p.role] +
@@ -1141,7 +1190,7 @@ function render() {
   $('room').hidden = playing
   if (playing) return play(s)
   let ui =
-    '<header><span class="brand">별빛 완구 공장</span> ' +
+    '<header><span class="brand"><img src="assets/duck.svg" alt="">별빛 완구 공장</span> ' +
     (s.teacher ? '교사' : s.a + 1 + '모둠') +
     '<span class="sp"></span>' +
     btn('설정', 'settings()') +
@@ -1271,7 +1320,12 @@ setInterval(() => {
 }, 100)
 let lastFrame = 0
 function frame(t) {
-  if (state?.g && !$('play').hidden && t - lastFrame >= (low ? 48 : 15)) {
+  if (
+    !document.hidden &&
+    state?.g &&
+    !$('play').hidden &&
+    t - lastFrame >= (low ? 48 : 15)
+  ) {
     draw(state.g, state.b, Math.min(1, (performance.now() - since) / 100))
     if (!state.teacher) inspect(state.g, state.g.ps[state.b])
     lastFrame = t
@@ -1284,6 +1338,11 @@ Promise.all(
   map = m
   rules = r
   prepare()
+  // Text painted into the cached floor must also pick up the web font.
+  document.fonts
+    ?.load('20px Jua', '완구')
+    .then(prepare)
+    .catch(() => {})
   connect()
   requestAnimationFrame(frame)
 })

@@ -1,10 +1,18 @@
 // Assemble a static browser host from the same engine and the same server rules.
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  cpSync,
+  copyFileSync,
+} from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 process.chdir(fileURLToPath(new URL('../', import.meta.url)))
 const read = (f) => readFileSync(f, 'utf8')
 mkdirSync('docs', { recursive: true })
 const write = (file, src) => writeFileSync('docs/' + file, src)
+cpSync('assets', 'docs/assets', { recursive: true })
 for (const f of ['art.js', 'map.json', 'rules.json', 'style.css'])
   copyFileSync(f, 'docs/' + f)
 for (const f of ['peerjs.min.js', 'PEERJS-LICENSE.txt'])
@@ -42,9 +50,9 @@ const html = read('index.html')
   )
   .replace(
     '<button onclick="recover()">교사 키로 복구</button>',
-    '<button onclick="connectionInfo()">연결 안내</button>',
+    '<button onclick="connectionInfo()"><svg class="icon"><use href="#signal"/></svg>연결 안내</button>',
   )
-write('index.html', html)
+
 const ui = read('app.js')
   .replace(
     "new WebSocket(location.origin.replace(/^http/, 'ws') + '/play')",
@@ -112,3 +120,31 @@ const ui = read('app.js')
 function connect() {`,
   )
 write('app.js', ui)
+
+// A title-screen update must not load the previous poster script from a browser cache.
+for (const marker of [
+  'new FactoryLink()',
+  'function connectionInfo()',
+  'ns-student',
+]) {
+  if (!ui.includes(marker))
+    throw Error('Missing Pages UI adaptation: ' + marker)
+}
+if (
+  ui.includes('new WebSocket(') ||
+  ui.includes("$('pin')") ||
+  !html.includes('src="link.js"') ||
+  !html.includes('onclick="connectionInfo()"')
+)
+  throw Error('Check Pages-specific UI and scripts')
+const versioned = html.replace(
+  /(src|href)="(app.js|style.css|art.js|link.js)"/g,
+  (_, attr, file) => {
+    const v = createHash('sha256')
+      .update(read('docs/' + file))
+      .digest('hex')
+      .slice(0, 10)
+    return attr + '="' + file + '?v=' + v + '"'
+  },
+)
+write('index.html', versioned)

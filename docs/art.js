@@ -1,8 +1,8 @@
-const ink = '#122337',
-  gold = '#ffca42',
-  mint = '#47dbb4',
-  blue = '#83aaff',
-  red = '#ff8265',
+const ink = '#181d41',
+  gold = '#ffcd36',
+  mint = '#37e7b1',
+  blue = '#87baff',
+  red = '#ff7256',
   colors = [gold, mint, '#b898ff', red],
   roles = ['운반', '가공', '정비', '출고'],
   icons = ['↔', '⚙', 'ϟ', '▣'],
@@ -33,7 +33,7 @@ function dot(x, y, r, col, s = 0) {
   box(x - r, y - r, 2 * r, 2 * r, r, col, s)
 }
 function label(str, x, y, size, col = ink, weight = 900) {
-  c.font = weight + ' ' + size + 'px "Noto Sans CJK KR",sans-serif'
+  c.font = weight + ' ' + size + 'px Jua, "Noto Sans CJK KR",sans-serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.fillStyle = col
@@ -47,128 +47,224 @@ function local(x, y, k, f, angle = 0) {
   f()
   c.restore()
 }
-function worker(x, y, i, k = 1, step = 0, task = false) {
+// Shared character drawing for the floor, role selection, seats and team HUD.
+// Paths are fixed drawing commands, reused across frames.
+const paths = new Map()
+function shape(path, fill, stroke = 0, edge = ink) {
+  let p = paths.get(path)
+  if (!p) {
+    p = new Path2D(path)
+    paths.set(path, p)
+  }
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  if (fill) {
+    c.fillStyle = fill
+    c.fill(p)
+  }
+  if (stroke) {
+    c.lineWidth = stroke
+    c.strokeStyle = edge
+    c.stroke(p)
+  }
+}
+function oval(x, y, w, h, col, stroke = 0, edge = ink) {
+  c.beginPath()
+  c.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
+  c.fillStyle = col
+  c.fill()
+  if (stroke) {
+    c.lineWidth = stroke
+    c.strokeStyle = edge
+    c.stroke()
+  }
+}
+function star(x, y, k, col = gold, edge = 0) {
+  local(x, y, k, () =>
+    shape('M0 -10L3 -3L10 -3L5 2L6 9L0 5L-6 9L-5 2L-10 -3L-3 -3Z', col, edge),
+  )
+}
+function sparkle(x, y, k, col = '#fff7a6') {
+  local(x, y, k, () =>
+    shape('M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10', col),
+  )
+}
+function grad(y, h, ...stops) {
+  const f = c.createLinearGradient(0, y, 0, y + h)
+  stops.forEach((s, i) => f.addColorStop(i / (stops.length - 1), s))
+  return f
+}
+const hardhatShade = ['#ed831c', '#0997a6', '#794ad6', '#ce3447']
+const hardhatLight = ['#ffed7e', '#b9ffde', '#ead3ff', '#ffbd8b']
+function worker(x, y, i, k = 1, step = 0, task = false, t = 0, face = 1) {
   local(x, y, k, () => {
-    let col = colors[i]
-    box(-19, 13, 38, 9, 6, '#0d1a3740')
-    for (let j of [-1, 1])
-      box(j * 9 - 6, 9 + j * step, 12, 10, 4, '#384d69', 2.5)
-    box(-15, -6, 30, 19, 7, col, 3)
-    box(-11, 1, 22, 12, 3, '#243a58')
-    label(icons[i], 0, 6, 12, 'white')
-    for (let j of [-1, 1])
-      dot(j * 16, 6 - (task ? 8 : 0) - j * step, 5.5, '#fff6d9', 2.4)
-    box(-17, -23, 34, 25, 10, '#ffdaa4', 3)
-    for (let j of [-1, 1]) {
-      box(j * 7 - 2, -13, 4, 7, 2, ink)
-      dot(j * 11, -6, 2, '#ee9979')
+    const col = colors[i],
+      shade = hardhatShade[i],
+      light = hardhatLight[i],
+      dark = i === 1
+    const fur = ['#fff7e2', '#30304b', '#ffedff', '#ffbc6c'][i]
+    const blink = t > 0 && (t + i * 0.67) % 3.5 < 0.115
+    const bounce = t
+      ? Math.sin(t * 3.6 + i * 2) * 0.85 - Math.abs(step) * 0.7
+      : 0
+    oval(0, 19, 23, 6, '#17214942')
+    c.scale(face, 1)
+    if (i !== 2) {
+      const tail = 'M-12 10 Q-25 12 -23 1'
+      shape(tail, null, 11)
+      shape(tail, null, 6, fur)
     }
-    box(-19, -32, 38, 18, [14, 14, 2, 2], col, 3)
-    box(-5, -34, 10, 16, 3, col, 2)
-    box(-22, -19, 44, 6, 3, col, 2.5)
-    box(-13, -28, 5, 4, 2, '#ffffff99')
+    for (let j of [-1, 1]) {
+      box(j * 8 - 6.5, 10 + j * step, 13, 10, 4, '#503956', 2.6)
+      box(j * 8 - 5, 16 + j * step, 10, 2, 1, shade)
+    }
+    c.translate(0, bounce)
+    box(-15, -7, 30, 22, 8, col, 2.7)
+    box(-11, -6, 22, 21, 4, '#3166b5', 2)
+    box(-9, 6, 18, 7, 2, '#498be0')
+    for (let j of [-1, 1]) {
+      dot(j * 7, 7, 1.55, '#ffde65')
+      const paw = task ? -2 + Math.sin(t * 19) * 2 * j : 7 - j * step
+      dot(j * 15, paw, 6, fur, 2.3)
+      dot(j * 15 - 1, paw - 2, 2, '#fff9')
+    }
+    // The entire helmet and head move together. Paws animate separately.
+    c.rotate(step * 0.022)
+    box(-20, -26, 40, 31, 14, fur, 2.8)
+    if (i === 3 || dark) {
+      shape(
+        'M-15 -3Q-13 -7 -8 -6Q-2 -6 0 -15Q3 -7 8 -6Q16 -6 15 -2Q14 4 0 4Q-15 4 -15 -3',
+        '#fff4df',
+      )
+    }
+    for (let j of [-1, 1]) {
+      c.save()
+      c.scale(j, 1)
+      if (i === 2) {
+        local(
+          10,
+          -35,
+          1,
+          () => {
+            oval(0, 0, 5.8, 14, '#fff2fb', 2.6)
+            oval(0, -1, 2.9, 9, '#ff94b1')
+          },
+          0.23,
+        )
+      } else if (i === 3) {
+        local(
+          20,
+          -10,
+          1,
+          () => {
+            oval(0, 0, 6.3, 12, '#93442b', 2.4)
+            oval(-2, -3, 1.65, 5, '#d7763b')
+          },
+          -0.22,
+        )
+      } else {
+        shape('M9 -29 L19 -39 Q22 -43 22 -20Z', fur, 2.5)
+        shape('M14 -28 L19 -35 L20 -23Z', '#ff9c9a')
+        shape('M17 -6l6 -1 M17 -3l5 1', null, 1.5, dark ? '#858099' : ink)
+      }
+      oval(12.6, -3.5, 3.5, 1.85, '#fd8087')
+      let eye = dark ? '#ffeb9d' : ink
+      if (blink) box(5, -8, 6, 2, 1, eye)
+      else {
+        oval(8, -8, 2.8, 4, eye)
+        dot(8 - j * 0.75, -9.4, 1.15, 'white')
+      }
+      c.restore()
+    }
+    if (i === 3) oval(0, -4, 3.1, 2.25, ink)
+    if (i === 0 || task) {
+      shape('M-4 -4 Q0 -2 4 -4 Q4 2 0 2Q-4 2 -4 -4', ink, 1.6)
+      oval(0, 0, 2.3, 1.25, '#ff7375')
+    } else shape('M-4 -2Q-2 1 0 -2Q2 1 4 -2', null, 1.6)
+    box(-20, -35, 40, 20, [16, 16, 2, 2], grad(-35, 20, light, col, shade), 2.8)
+    box(-5, -37, 10, 16, 4, col, 1.9)
+    box(-14, -29, 6, 3, 1.5, '#fff9')
+    box(-23, -21, 46, 7, 3.5, shade, 2.4)
+    box(-21, -20, 42, 3, 1.5, col)
+    dot(0, -24, 7.8, light, 1.7)
+    star(0, -24, 0.63, ink)
   })
 }
+function portraits() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 168
+  const old = c
+  c = canvas.getContext('2d')
+  for (let i = 0; i < 4; i++) {
+    c.clearRect(0, 0, 168, 168)
+    worker(84, 121, i, i === 2 ? 2.39 : 2.65, 0, true)
+    document.documentElement.style.setProperty(
+      '--crew' + i,
+      'url(' + canvas.toDataURL() + ')',
+    )
+  }
+  c = old
+}
+portraits()
 function toy(id, x, y, k = 1) {
   local(x, y, k, () => {
     if (id === 'D') {
-      box(-17, -3, 33, 18, [3, 6, 10, 12], gold, 2)
-      dot(5, -8, 11, gold, 2)
-      box(10, -7, 12, 6, 3, '#ff8534', 2)
-      dot(6, -11, 2, ink)
-      box(-11, 1, 14, 8, 5, '#efa52b')
+      shape(
+        'M-3 -4Q-10 1 -18 -5Q-22 13 -6 15L6 15Q16 14 16 5Q17 2 11 -3',
+        grad(-4, 19, '#fff68c', '#ffcf25', '#f29520'),
+        2.4,
+      )
+      dot(5, -8, 11, '#ffda2b', 2.3)
+      oval(4, -2, 9, 6, '#ffda2b')
+      box(11, -7, 11, 6, 3, '#ff8626', 1.9)
+      dot(7, -10, 2.4, ink)
+      dot(6.5, -10.8, 0.8, '#fff')
+      oval(2, -6, 2.7, 1.45, '#ff9583')
+      oval(1, -14, 3.2, 1.6, '#fff9af')
+      shape('M-12 2Q-5 4 -3 1Q4 2 1 8Q-8 14 -12 2', '#ffed61', 1.5, '#d98b1c')
     } else if (id === 'R') {
-      box(-11, -2, 22, 17, 3, blue, 2)
-      box(-2, -20, 4, 7, 2, ink)
-      dot(0, -20, 3, red)
-      box(-17, -15, 34, 19, 5, '#ddecfa', 2)
-      box(-12, -11, 24, 11, 3, ink)
-      for (let j of [-1, 1]) dot(j * 6, -6, 2.5, mint)
-      dot(0, 9, 3, gold)
-    } else if (id === 'V') {
-      box(-11, -12, 22, 16, 6, '#d3eefa', 3)
-      box(-19, -4, 38, 14, 5, red, 2)
       for (let j of [-1, 1]) {
-        dot(j * 11, 10, 6, ink)
-        dot(j * 11, 10, 2, 'white')
+        box(j * 6 - 4, 9, 8, 9, 3, '#678be6', 2.3)
+        box(j * 14 - 4, 2, 8, 12, 3, red, 2.1)
+        box(j * 17 - 3, -11, 6, 11, 3, gold, 2.2)
       }
+      box(-11, -2, 22, 16, 4, blue, 2.5)
+      box(-1.5, -19, 3, 7, 1, ink)
+      dot(0, -20, 3.1, red, 1.7)
+      box(-16, -15, 32, 19, 6, '#f9fafc', 2.3)
+      box(-12, -11, 24, 11, 4, ink)
+      for (let j of [-1, 1]) box(j * 6 - 2, -9, 4, 7, 2, '#68ffef')
+      star(0, 9, 0.5, gold, 2)
+    } else if (id === 'V') {
+      box(-12, -13, 24, 18, 8, '#86edff', 2.7)
+      box(-2, -13, 3, 12, 1, ink)
+      box(-20, -4, 40, 15, 6, '#ff614f', 2.6)
+      box(-17, -3, 33, 3, 1, '#ffb268')
+      box(14, 1, 5, 4, 2, '#fff29f')
+      for (let j of [-1, 1]) {
+        dot(j * 11, 10, 6.5, ink)
+        dot(j * 11, 10, 3, '#d7f2ff')
+      }
+      star(0, 4, 0.43)
     } else {
-      box(-14, 2, 28, 13, 5, red, 2)
-      box(-7, 6, 14, 15, 7, gold)
-      box(-10, -20, 20, 33, [12, 12, 4, 4], 'white', 2)
-      dot(0, -5, 6, blue, 2)
+      local(
+        0,
+        0,
+        1,
+        () => {
+          box(-14, 1, 28, 13, [9, 9, 1, 1], red, 2.4)
+          shape('M-6 10 L0 23 L6 10', '#ffac20', 2)
+          shape('M-8 12Q-14 -7 0 -22Q14 -7 8 12Z', '#fafdff', 2.3)
+          shape('M-7 -11Q-5 -17 0 -22Q5 -17 7 -11Z', red, 1.9)
+          dot(0, -2, 5.7, '#4ccae8', 2)
+          dot(-1, -4, 1.5, 'white')
+          box(-8, 8, 16, 4, 1, red, 1.6)
+        },
+        0.45,
+      )
     }
   })
 }
-function poster() {
-  c = document.getElementById('poster').getContext('2d')
-  c.save()
-  c.scale(2, 2)
-  for (let [x, y] of [
-    [71, 125],
-    [148, 60],
-    [355, 29],
-    [538, 160],
-    [501, 346],
-    [36, 265],
-    [218, 390],
-  ])
-    label('✦', x, y, 22, gold)
-  dot(315, 209, 183, '#25445f')
-  for (let x of [113, 420]) {
-    box(x, 79, 45, 140, 5, '#415f78', 5)
-    for (let y of [90, 117, 144]) box(x - 4, y, 53, 11, 3, '#7f9aab', 4)
-  }
-  box(85, 162, 410, 133, 12, '#7995aa', 6)
-  for (let x of [109, 201, 293, 385]) {
-    box(x, 182, 76, 72, 6, ink)
-    for (let i = 0; i < 3; i++)
-      for (let j = 0; j < 3; j++)
-        box(
-          x + 6 + i * 23,
-          188 + j * 21,
-          17,
-          15,
-          2,
-          (i + j) % 3 ? '#36708a' : '#f8bc51',
-        )
-  }
-  local(
-    290,
-    110,
-    1,
-    () => {
-      box(-109, -54, 218, 108, 15, gold, 6)
-      box(-98, -43, 196, 86, 10, '#203650', 4)
-      toy('D', -54, 2, 2)
-      toy('R', 46, 2, 1.7)
-    },
-    -0.06,
-  )
-  local(
-    302,
-    300,
-    1,
-    () => {
-      box(-261, -28, 522, 104, 34, '#44627e', 7)
-      box(-261, -33, 522, 81, 29, '#b6cdda', 6)
-      box(-247, -21, 494, 58, 21, '#2a4057', 4)
-      for (let a = -216; a <= 216; a += 36) {
-        box(a - 12, -17, 24, 49, 8, '#6a879f', 3)
-        dot(a, 61, 5, ink)
-      }
-      for (let i = 0; i < 4; i++)
-        worker(-172 + i * 115, -28, i, 2.55, i % 2 ? 1 : -1)
-      box(-242, -45, 58, 52, 4, '#ce8142', 4)
-      box(-222, -45, 17, 52, 0, '#ffe193')
-      toy('V', -214, -56, 1.4)
-      toy('K', 201, -67, 1.75)
-    },
-    -0.075,
-  )
-  c.restore()
-}
-poster()
 const incidentNames = {
   jamA: 'A 벨트 막힘',
   jamB: 'B 벨트 막힘',
@@ -188,64 +284,200 @@ const machineNames = {
 }
 let spots = {},
   background
+// Paint the hall once. The moving parts and players are separate from this layer.
 function prepare() {
   background = document.createElement('canvas')
   background.width = 1152
   background.height = 672
   c = background.getContext('2d')
-  for (let y = 0; y < 14; y++)
-    for (let x = 0; x < 24; x++) {
-      let edge = x * y === 0 || x === 23 || y === 13
-      box(x * 48, y * 48, 48, 48, 0, edge ? '#344961' : '#b3c7ce')
+  box(0, 0, 1152, 672, 22, ink)
+  box(5, 5, 1142, 662, 17, grad(0, 672, '#405da2', '#203862', '#36477e'), 3)
+  box(39, 34, 1074, 604, 10, '#387099', 5)
+  for (let y = 1; y < 13; y++)
+    for (let x = 1; x < 23; x++) {
+      let a = x * 48,
+        b = y * 48
+      const store = x < 3,
+        dock = x >= 19
+      const tone = store
+        ? ['#f1bd78', '#ffce85']
+        : dock
+          ? ['#8bc5d9', '#a6d7e6']
+          : ['#8cbfdd', '#9bcfea']
+      box(a, b, 48, 48, 0, store ? '#bf955f' : '#659ebf')
+      box(a + 1, b + 1, 46, 46, 2, tone[(x + y) % 2], 0)
+      box(a + 3, b + 1, 42, 2, 1, '#edfbff5e')
+      if ((x + 3 * y) % 4 === 0) {
+        for (let j of [6, 42])
+          for (let m of [6, 42]) dot(a + j, b + m, 1.45, '#31508244')
+      }
+      if ((x + 3 * y) % 7 === 0) {
+        local(
+          a + 27,
+          b + 26,
+          1,
+          () => {
+            for (let j = 0; j < 3; j++)
+              box(-13, 4 * j, 22 - j * 6, 1.8, 1, '#35538a24')
+          },
+          -0.47,
+        )
+      }
+    }
+  box(
+    48,
+    48,
+    1056,
+    576,
+    0,
+    grad(
+      48,
+      576,
+      '#20387280',
+      '#4670ac15',
+      '#d2fbff15',
+      '#77d9ef20',
+      '#27417255',
+    ),
+  )
+  box(48, 48, 1056, 22, 0, grad(48, 22, '#101e494a', '#23438600'))
+  // Pickup aisles, loading bay and painted walking lanes.
+  for (let x of [144, 909]) {
+    box(x - 3, 52, 7, 568, 2, '#e9fcff88')
+    for (let j = 0; j < 15; j++) box(x - 2, 56 + j * 38, 5, 21, 2, '#407bacce')
+  }
+  for (let y of [165, 406]) {
+    for (let x = 310; x < 738; x += 36) box(x, y + 109, 22, 4, 2, '#eefcff93')
+  }
+  for (let y of [194, 448]) {
+    box(940, y, 143, 46, 8, '#27558b2b')
+    for (let j = 0; j < 3; j++)
+      local(969 + 39 * j, y + 23, 1, () => {
+        shape('M-10 -14 L2 -14 L13 0 L2 14 H-10 L1 0Z', '#edfaffaa')
+      })
+  }
+  box(1020, 261, 84, 131, 5, '#344d7e8a')
+  for (let j = 0; j < 11; j++) box(1020, 264 + j * 12, 84, 6, 0, '#5989a8')
+  for (let y of [252, 390]) stripes(1018, y, 86)
+  for (let x of [170, 860]) {
+    for (let y of [105, 554]) {
+      box(x, y, 75, 19, 6, '#426e984d')
+      for (let i = 0; i < 9; i++)
+        box(x + 5 + i * 8, y + 4, 4, 11, 2, '#44668f66')
+    }
+  }
+  // Overhead skylights, steam pipes, steel framing and corner bolts.
+  for (let x = 52; x < 1100; x += 96) {
+    box(x, 5, 88, 39, 6, '#4f73b0', 2)
+    box(x + 4, 8, 80, 34, 4, '#223c6b', 2)
+    for (let j = 0; j < 4; j++)
       box(
-        x * 48 + 1,
-        y * 48 + 1,
-        46,
-        46,
-        edge ? 5 : 2,
-        edge ? '#506983' : (x + y) % 2 ? '#d2e0e1' : '#d7e4e4',
+        x + 8 + j * 19,
+        10,
+        15,
+        29,
+        2,
+        grad(10, 29, '#ffe487', '#ff923c', '#ea6353'),
       )
-      if (edge) box(x * 48 + 15, y * 48 + 18, 18, 8, 3, '#314967')
-    }
-  for (let y of [24, 648]) {
-    pipe(32, y - 7, 1088, 14, '#253c50')
-    for (let x = 62; x < 1110; x += 96) box(x, y - 11, 10, 22, 2, '#7d98a8', 2)
+    box(x + 5, 23, 78, 3, 0, '#714359')
+    pipe(x - 8, 7, 9, 36, '#6d8bba')
   }
-  for (let y of [216, 456]) {
-    for (let x = 300; x <= 750; x += 104) {
-      stripes(x, y + 24, 80)
-      stripes(x, y - 31, 80)
+  for (let x of [95, 384, 765, 1056]) {
+    local(x, 42, 1, () => {
+      shape('M-26 2H26L69 98H-69Z', grad(2, 96, '#fff7aa59', '#ffffcb00'))
+      box(-35, -13, 70, 19, 6, '#2b447f', 3)
+      box(-30, -9, 60, 11, 4, '#ffcf3d', 2)
+      box(-26, -8, 52, 7, 3, '#fffbc0')
+    })
+  }
+  for (let x of [23, 1129]) {
+    pipe(x - 12, 34, 23, 606, '#5f8dc2')
+    pipe(x - 4, 34, 11, 606, '#5675aa')
+    for (let y of [62, 201, 327, 465, 602]) {
+      box(x - 17, y - 9, 34, 18, 4, '#769cce', 3)
+      box(x - 14, y - 6, 28, 5, 2, '#abd7f8')
+      for (let j of [-9, 9]) dot(x + j, y + 1, 2.6, ink)
+    }
+    for (let y of [112, 247, 390, 518]) {
+      box(x - 14, y, 28, 48, 6, '#263964', 2.5)
+      for (let j = 0; j < 5; j++)
+        box(x - 10, y + 6 + j * 8, 20, 5, 2, '#122344')
+      for (let j = 0; j < 5; j++)
+        box(x - 10, y + 5 + j * 8, 20, 2, 1, '#5678a9')
     }
   }
-  for (let x of [14, 1138])
-    for (let y = 72; y < 620; y += 56) {
-      box(x - 8, y, 16, 36, 4, ink)
-      for (let i = 0; i < 4; i++) box(x - 6, y + 4 + i * 8, 12, 4, 1, '#687f93')
+  for (let x of [23, 1129])
+    for (let y of [24, 648]) {
+      box(x - 18, y - 18, 36, 36, 7, '#4f6798', 3)
+      dot(x, y, 9, '#99c1ef', 2)
+      box(x - 5, y - 2, 10, 4, 1, ink)
     }
-  for (let x of [2, 7, 16, 21])
-    for (let y of [0, 13])
-      box(48 * x - 18, 48 * y + 17, 84, 12, 5, '#fff4c1', 3)
-  for (let [y, n, col] of [
-    [4, 'A', mint],
-    [9, 'B', blue],
+  for (let y of [625, 647]) {
+    pipe(43, y, 1067, 15, y === 625 ? '#e9813f' : '#5972ab')
+    for (let x = 60; x < 1110; x += 96) box(x, y - 3, 11, 22, 3, '#accbf0', 2)
+  }
+  for (let x of [92, 286, 862, 1053]) {
+    box(x - 29, 627, 58, 35, 6, '#243c70', 3)
+    for (let j = 0; j < 4; j++)
+      box(x - 22 + j * 12, 633, 8, 22, 3, j === 3 ? '#557197' : '#52f7df', 1.5)
+  }
+  for (let [y, n, col, shade] of [
+    [216, 'A', mint, '#078583'],
+    [456, 'B', blue, '#3956c2'],
   ]) {
-    box(231, y * 48 - 9, 594, 66, 10, col, 3)
-    box(173, y * 48, 47, 48, 10, ink)
-    label(n, 196, y * 48 + 25, 32, col)
-    for (let x = 6; x <= 15; x++) {
-      box(x * 48 + 1, y * 48 + 1, 46, 46, 5, '#3e556b')
-      for (let j = 0; j < 3; j++)
-        box(x * 48 + 3 + j * 15, y * 48 + 4, 12, 40, 4, '#718b9e')
+    // Base, rounded roller housing, side rails and metal drive wheels.
+    box(227, y - 23, 604, 72, 15, '#1f427581')
+    box(229, y - 31, 598, 74, 13, shade, 4)
+    box(229, y - 34, 598, 65, 13, col, 4)
+    box(240, y - 32, 572, 5, 2, '#ffffffad')
+    box(241, y - 23, 568, 45, 8, '#162544', 2)
+    for (let x = 285; x < 772; x += 16) {
+      box(
+        x,
+        y - 20,
+        14,
+        40,
+        4,
+        grad(y - 20, 40, '#476998', '#9ab8d5', '#6182ae', '#3b507c'),
+        1.5,
+      )
+      box(x + 2, y - 14, 2, 26, 1, '#c8eeff87')
     }
+    for (let x of [301, 370, 555, 752]) {
+      dot(x, y + 35, 5, '#b0c4ed', 2)
+      dot(x, y + 35, 2, ink)
+    }
+    stripes(577, y - 32, 155)
+    stripes(577, y + 24, 155)
+    box(167, y - 23, 51, 56, 12, shade, 3.5)
+    box(167, y - 29, 51, 53, 12, col, 3.5)
+    box(171, y - 26, 43, 7, 4, '#fff8')
+    label(n, 192, y, 40)
   }
   for (let [x, y, s] of [
-    [144, 88, '원료 창고'],
-    [416, 88, '프레스'],
-    [754, 88, '이송  →  포장'],
-    [985, 88, '상자 창고'],
-    [1040, 552, '출고 구역'],
-  ])
-    label(s, x, y, 19, '#618092')
+    [98, 86, '원료 창고'],
+    [412, 99, '프레스'],
+    [782, 99, '포장 구역'],
+    [1002, 99, '상자 창고'],
+    [1010, 551, '출고 구역'],
+  ]) {
+    label(s, x, y + 1, 20, '#ffffff8c')
+    label(s, x, y, 20, '#31598a')
+  }
+  // Safety pictograms are painted flat on the floor, behind the players.
+  for (let [x, y, i] of [
+    [342, 585, 'D'],
+    [410, 585, 'R'],
+    [742, 585, 'V'],
+    [810, 585, 'K'],
+  ]) {
+    c.save()
+    c.globalAlpha = 0.38
+    toy(i, x, y, 1)
+    c.restore()
+  }
+  box(464, 562, 224, 43, 11, '#4676a3aa')
+  label('★  별빛 완구 공장  ★', 576, 585, 24, '#d1f5ff')
   for (let d of map.devices)
     if (d.label) {
       spots[d.id] = [d.x * 48 + 24, d.y * 48 + 24]
@@ -260,7 +492,8 @@ function tag(s, x, y, color = 'white', size = 16) {
     [...s].reduce((a, b) => a + (b.charCodeAt(0) > 255 ? 1 : 0.64) * size, 12),
   )
   x = Math.max(w / 2, Math.min(1152 - w / 2, x))
-  box(x - w / 2, y - 12, w, 24, 6, ink)
+  box(x - w / 2, y - 10, w, 24, 7, '#18245152')
+  box(x - w / 2, y - 12, w, 24, 7, '#14244a', 1.2, '#385587')
   label(s, x, y, size, color)
 }
 function pipe(x, y, w, h, color = '#94a9b4') {
@@ -322,9 +555,12 @@ function part(id, x, y, k = 1) {
     else if (id === 'G') gear(0, 0, 15)
     else if (id === 'C' || id === 'PACK') {
       battery(0, 0, 1)
-      if (id === 'PACK') label('ϟ', 0, 0, 25, gold)
+      if (id === 'PACK') bolt(0, 0, 0.8)
     } else crate(0, 0, 1, id === 'H')
   })
+}
+function bolt(x, y, k) {
+  local(x, y, k, () => shape('M-1 -16H10L3 -4H11L-7 17L-3 3H-11Z', gold, 2.2))
 }
 function fan(x, y, k, angle) {
   local(x, y, k, () => {
@@ -335,7 +571,7 @@ function fan(x, y, k, angle) {
         0,
         0,
         1,
-        () => box(-3, -15, 7, 14, [5, 2, 5, 1], '#51e6ff', 1),
+        () => shape('M-2 0Q-10 -14 0 -16Q8 -15 2 -9L2 0Z', '#59e5ff', 1),
         angle + (i * Math.PI) / 3,
       )
     dot(0, 0, 5, '#ebfbff', 2)
@@ -353,9 +589,10 @@ function machine(id, x, y, g, active) {
   let work = g.ps.find((p) => p.job?.id === id),
     ratio = work ? 1 - work.job.left / work.job.total : 0
   local(x, y, 1, () => {
-    box(-22, -12, 48, 39, 8, '#182d4560')
+    box(-22, -12, 51, 42, 9, '#13245852')
     if (id === 'COOL') {
-      box(-25, -24, 50, 46, 7, '#367c9f', 3)
+      box(-27, -24, 54, 50, 9, '#175485', 3)
+      box(-26, -27, 52, 49, 8, grad(-27, 49, '#affbff', '#198bd1'), 2.7)
       for (let q of [-1, 1]) {
         pipe(q * 23 - 4, -21, 8, 39, '#73d8ec')
         for (let j of [-14, 8]) box(q * 23 - 5, j, 10, 6, 1, '#346084', 1.5)
@@ -363,7 +600,18 @@ function machine(id, x, y, g, active) {
       box(-19, -29, 38, 12, 4, '#8fdef3', 2.5)
       for (let j = 0; j < 4; j++)
         box(-15 + j * 8, -25, 6, 4, 1, work ? 'white' : '#24709e')
-      fan(0, -1, 0.91, g.events.power ? 0 : t * (work ? 14 : 2))
+      fan(0, -1, 1, g.events.power ? 0 : t * (work ? 14 : 2))
+      if (!low && !g.events.power && (g.cool > 88 || work)) {
+        for (let j = 0; j < 7; j++) {
+          const phase = (t * 1.35 + j / 7) % 1
+          sparkle(
+            (j % 2 ? 1 : -1) * (22 + 13 * phase),
+            20 - 58 * phase,
+            0.6 * Math.sin(phase * Math.PI),
+            '#eefeff',
+          )
+        }
+      }
       box(-19, 15, 38, 8, 2, ink)
       box(
         -16,
@@ -377,12 +625,18 @@ function machine(id, x, y, g, active) {
         for (let i = 0; i < 5; i++)
           dot(-14 + i * 7, -23 - ((t * 38 + 7 * i) % 24), 3, '#efffffcc')
     } else if (id === 'GEN') {
-      box(-21, -24, 42, 45, 6, '#cd8c31', 3)
+      box(-24, -21, 48, 47, 7, '#b45622', 3)
+      box(-23, -24, 46, 45, 6, grad(-24, 45, '#ffee55', '#f7961a'), 3)
+      for (let side of [-1, 1]) pipe(23 * side - 3, -17, 6, 28, '#b0dbff')
       box(-19, -28, 38, 11, 4, gold, 2)
       for (let j = 0; j < 3; j++) box(-14 + j * 10, -25, 7, 5, 1, ink)
       box(-15, -17, 30, 34, 4, '#536783', 2)
       battery(0, -1, 0.9, work ? Math.ceil(ratio * 3) : 3)
-      label('ϟ', 13, -3, 25, gold)
+      bolt(11, -3, 0.87)
+      if (work && !low) {
+        sparkle(-22, -16 + Math.sin(t * 8) * 5, 0.74)
+        sparkle(21, -29 + Math.cos(t * 8) * 8, 0.92)
+      }
       for (let i = 0; i < 3; i++)
         dot(-11 + i * 11, 19, 3, ratio > i / 3 ? mint : ink)
     } else if (id === 'FUSE') {
@@ -393,9 +647,21 @@ function machine(id, x, y, g, active) {
       box(-15, active ? 1 : -15, 30, 10, 3, active ? red : mint, 2)
       stripes(-18, 13, 36)
     } else if (id === 'TRUCK') {
-      for (let j = 0; j < 4; j++) box(-20, 26 + j * 5, 40, 2, 1, '#7a9099')
+      c.translate(-4, 0)
+      oval(0, 23, 39, 7, '#12154360')
+      c.scale(1.14, 1.14)
+      if (
+        !low &&
+        g.ships &&
+        g.log[0]?.[1].includes('출고') &&
+        g.t - g.log[0][0] < 24
+      ) {
+        let delta = (g.t - g.log[0][0]) / 24
+        c.translate(Math.sin(delta * Math.PI) * 11, 0)
+      }
       box(-31, -21, 37, 38, 4, '#f2f7f6', 3)
-      box(-28, -17, 31, 7, 1, gold)
+      box(-28, -18, 29, 6, 1, gold)
+      box(-30, 5, 34, 5, 0, '#a6bade')
       box(5, -12, 23, 29, 4, '#ed744c', 3)
       box(9, -9, 15, 12, 2, '#a1eaff', 2)
       box(-32, 10, 63, 8, 3, '#526579', 2)
@@ -403,18 +669,29 @@ function machine(id, x, y, g, active) {
         dot(j, 17, 8, ink)
         dot(j, 17, 4, '#bccad0')
       }
-      label('★', -13, 1, 18, '#e18825')
+      star(-13, -2, 0.89, gold, 1.5)
+      box(23, 5, 6, 4, 1, '#fff2ad', 1.1)
+      box(11, -7, 8, 2, 1, 'white')
+      if (work && !low) sparkle(32, 5, 0.94, '#fff4af')
     } else if (['P', 'G', 'C', 'BOX_S', 'BOX_H'].includes(id)) {
-      box(-21, -22, 42, 44, 4, '#5a7187', 3)
-      box(-17, -19, 34, 34, 3, '#283f52')
-      part(id.at(-1), 0, -3, 0.93)
-      box(-22, 11, 44, 10, 2, '#de943b', 2)
-      box(-19, 12, 38, 3, 1, gold)
-      for (let i of [-16, 16]) dot(i, 17, 1.7, ink)
+      const bin = id === 'BOX_H' ? '#c3a1ff' : id === 'C' ? mint : gold
+      const scale = id.startsWith('BOX') ? 1 : 1.14
+      c.scale(scale, scale)
+      box(-23, -22, 46, 45, 5, '#304b80', 3)
+      box(-20, -20, 40, 36, 4, '#132948', 1.8)
+      for (let j of [-21, 17]) box(j, -18, 4, 31, 1, '#8cb1ea')
+      part(id.at(-1), 0, -5, 1.01)
+      box(-24, 11, 48, 10, 2, bin, 2.5)
+      box(-21, 12, 42, 3, 1, '#fffb')
+      for (let j of [-18, 18]) dot(j, 17, 1.7, ink)
+      box(-9, 15, 18, 3, 1, ink)
     } else if (id.startsWith('PRESS')) {
       let z =
         l.stage === 2 ? Math.sin((l.progress * Math.PI) / 20) ** 2 * 16 : 0
-      box(-22, -20, 91, 44, 5, '#334c62', 3)
+      box(-22, -20, 91, 44, 5, '#263657', 3)
+      if (l.stage === 2) {
+        box(-5, -15, 58, 24, 4, grad(-15, 24, '#7a384d', '#ff8045', '#fff235'))
+      }
       for (let a of [-17, 54]) {
         pipe(a, -27, 12, 45)
         box(a - 2, 8, 16, 12, 2, col, 2)
@@ -424,6 +701,7 @@ function machine(id, x, y, g, active) {
       box(11, -24, 25, z + 15, 3, '#97b3c1', 2)
       box(0, -15 + z, 46, 10, 2, col, 2.5)
       box(-22, -33, 91, 18, 4, col, 3)
+      box(-18, -31, 82, 4, 2, '#ffffff8c')
       stripes(8, -28, 38)
       box(-18, -31, 21, 15, 3, ink)
       label(String(l.m), -8, -23, 14, 'white')
@@ -438,7 +716,32 @@ function machine(id, x, y, g, active) {
             : '#516982',
         2,
       )
-      if (l.stage === 2) toy(l.toy, 23, 3, 0.55)
+      if (l.stage === 2) {
+        toy(l.toy, 23, 3, 0.56)
+        if (!low && z > 7 && !g.events.power)
+          for (let j = 0; j < 8; j++) {
+            const phase = (l.progress / 10 + j * 0.34) % 1
+            const dir = j % 2 ? 1 : -1
+            local(
+              23 + dir * (15 + phase * 44),
+              7 - (35 + j * 2) * phase + 32 * phase * phase,
+              1,
+              () => {
+                box(
+                  -2,
+                  -5,
+                  4,
+                  11,
+                  2,
+                  j % 3 ? '#ffef59' : '#fffbed',
+                  1.2,
+                  '#dc681a',
+                )
+              },
+              dir * phase * 2,
+            )
+          }
+      }
     } else if (id.startsWith('POWER')) {
       box(-21, -22, 42, 43, 6, '#4a667e', 3)
       box(-17, -18, 34, 30, 6, l.stage === 1 && l.power ? mint : '#243a50', 2)
@@ -450,16 +753,27 @@ function machine(id, x, y, g, active) {
       box(-18, -7, 36, 28, 4, col, 3)
       box(-12, 0, 24, 16, 3, ink)
       box(-23, -21, 46, 21, [3, 3, 12, 12], col, 3)
-      box(-18, -17, 36, 10, 4, '#263d50')
-      label('▼', 0, 7, 14, gold)
+      box(-18, -17, 36, 10, 4, '#1b2946')
+      box(-18, -20, 36, 3, 1, '#f9fffcaa')
+      if (l.stage === 1 && l.need.length) {
+        const move = low ? 0 : Math.sin(t * 5) * 2
+        local(0, move, 1, () => shape('M-8 4 H8L0 12Z', gold, 1.5))
+      } else if (l.stage === 1) shape('M-6 7L-2 10L6 3', null, 3.5, mint)
+      else shape('M-7 4H7L0 11Z', gold)
     } else if (id.startsWith('PACK')) {
       box(-22, -20, 45, 42, 4, '#5f7684', 3)
       box(-22, 7, 45, 13, 2, col, 2)
       if (l.stage && l.box) crate(0, -3, 0.91, l.toy === 'K' || l.toy === 'R')
       else {
-        box(-15, -14, 30, 20, 3, '#cb9250', 2)
-        box(-20, -14, 16, 8, 2, '#ffcc8a', 2)
-        box(4, -14, 16, 8, 2, '#ffcc8a', 2)
+        box(-15, -14, 30, 20, 3, '#cf8446', 2)
+        box(-13, -15, 26, 8, 1, '#814838', 1.8)
+        shape('M-16 -15H16V-6H-16Z', '#955637', 1.5)
+        shape('M-16 -7H16L21 -1H-21Z', '#ffce79', 1.9)
+        shape(
+          'M-16 -7L-21 -13V-18L-16 -15Z M16 -7L21 -13V-18L16 -15Z',
+          '#ffd191',
+          1.9,
+        )
       }
       if (work) box(-17, 10, 34 * ratio, 6, 2, gold)
     } else if (active) {
@@ -472,6 +786,24 @@ function machine(id, x, y, g, active) {
 function draw(g, me, frac) {
   c = document.getElementById('factory').getContext('2d')
   c.drawImage(background, 0, 0)
+  const time = low
+    ? 0
+    : (g.t + (state.paused || state.resume ? 0 : frac * 2)) / 20
+  for (let x of [217, 935]) {
+    local(x, 645, 1, () => {
+      gear(0, 0, 21, g.events.power ? 0 : time)
+      dot(0, 0, 5, gold, 2)
+    })
+  }
+  for (let x of [74, 1078]) {
+    local(x, 642, 1, () => {
+      dot(0, 0, 9, g.events.power ? '#8c475c' : red, 2.5)
+      if (!low && !g.events.power && Math.cos(time * 3) > 0.25) {
+        dot(0, 0, 15, '#ff553c32')
+        dot(-1, -2, 5, '#fff4a0')
+      }
+    })
+  }
   let mine = g.ps[me],
     keys = {
       jamA: 'FIX_A',
@@ -495,14 +827,29 @@ function draw(g, me, frac) {
     }
   for (let [i, l] of g.lines.entries()) {
     let y = i ? 456 : 216
-    for (let j = 0; j < 16; j++) {
-      let x =
-        554 +
-        j * 14 +
-        (!g.events.power && !g.events['jam' + l.id] && l.stage === 3
-          ? g.t % 14
-          : 0)
-      if (x < 764) box(x, y - 15, 4, 30, 2, '#c3d7de88')
+    const running = !g.events.power && !g.events['jam' + l.id]
+    for (let start of [292, 548]) {
+      const end = start === 292 ? 381 : 764
+      c.save()
+      c.beginPath()
+      c.rect(start, y - 20, end - start, 40)
+      c.clip()
+      for (let n = -1; n < 6; n++) {
+        let x =
+          start +
+          14 +
+          n * 42 +
+          (running ? (time * (l.stage === 3 ? 96 : 21)) % 42 : 0)
+        local(x, y, 1, () =>
+          shape(
+            'M-7 -11 L4 0 L-7 11',
+            null,
+            5,
+            running ? (i ? '#d3eeffb3' : '#acfff2ba') : '#f98263',
+          ),
+        )
+      }
+      c.restore()
     }
   }
   for (let [id, [x, y]] of Object.entries(spots)) {
@@ -543,8 +890,17 @@ function draw(g, me, frac) {
           504 + (283 * l.progress) / (state.up.includes(4) ? 24 : 40),
           y,
         )
-      if (l.stage === 4 || l.stage === 5) toy(l.toy, 792, y - 39)
+      if (l.stage === 4 || l.stage === 5) {
+        toy(l.toy, 792, y - 46 + Math.sin(time * 6) * 3, 1.13)
+        sparkle(820, y - 45, 0.7 + Math.cos(time * 5) * 0.17)
+      }
       if (l.stage === 2) {
+        if (l.hit && l.progress < 72) {
+          const z = low ? 0 : Math.sin(time * 9) * 2
+          tag('★ 정밀 성공', 428, y - 78 - z, '#ffea66', 19)
+          sparkle(368, y - 80 - z, 0.84)
+          sparkle(490, y - 72 + z, 0.73)
+        }
         box(370, y - 55, 117, 13, 5, ink)
         box(373, y - 52, (111 * l.progress) / 80, 7, 3, gold)
       }
@@ -574,13 +930,18 @@ function draw(g, me, frac) {
   let selected = hoverId || mine?.auto || mine?.target
   if (selected) {
     let [x, y] = spots[selected]
-    box(x - 27, y - 27, 54, 54, 9, 'transparent', 5, '#fff')
-    box(x - 30, y - 30, 60, 60, 10, 'transparent', 2, ink)
+    const width = selected.startsWith('PRESS') ? 99 : 54
+    box(x - 27, y - 27, width, 54, 9, 'transparent', 5, '#fff')
+    box(x - 30, y - 30, width + 6, 60, 10, 'transparent', 2, ink)
   }
   const dest = mine && task(g, mine).id
   if (dest && spots[dest] && !mine.job) {
     const [x, y] = spots[dest],
       z = low ? 0 : Math.sin(g.t * 0.23) * 3
+    if (!low) {
+      sparkle(x + 32 + z, y - 31 - z, 1.12, '#fffcd6')
+      sparkle(x - 32 - z, y + 24 + z, 0.82)
+    }
     for (let j = 0; j < 4; j++)
       local(
         x,
@@ -606,28 +967,53 @@ function draw(g, me, frac) {
     x *= 48
     y *= 48
     if (i === me) {
-      dot(x, y + 2, 25, '#fff8', 4)
-      dot(x, y + 2, 21, 'transparent', 4, '#fff')
+      oval(x, y + 15, 32, 14, '#ffffac91', 3, ink)
+      oval(x, y + 15, 29, 12, '#fff06680', 4, gold)
+      oval(x, y + 14, 27, 10, '#fff06a87', 2, 'white')
+    }
+    if (moving && !low) {
+      for (let n = 0; n < 3; n++) {
+        const age = (time * 2.2 + n / 3) % 1
+        oval(
+          x + (before.x - p.x) * 75 * age + Math.sin(15 * age) * 3,
+          y + 15 + (before.y - p.y) * 75 * age,
+          6 * age,
+          4 * age,
+          '#fffde480',
+        )
+      }
     }
     worker(
       x,
       y,
       p.role,
-      1,
-      moving ? Math.sin(performance.now() / 75) * 3 : 0,
+      1.06,
+      moving && !low ? Math.sin(time * 14) * 3 : 0,
       !!p.job,
+      time,
+      moving && before.x > p.x ? -1 : 1,
     )
     if (p.h.length)
-      for (let [j, h] of p.h.entries()) part(h, x + 20 + j * 11, y - 10, 0.55)
-    tag(
-      (me === i ? '나 · ' : p.bot ? '봇 ' : '') +
-        roles[p.role] +
-        (p.h.length ? ' ' + p.h.map((k) => goods[k]).join('·') : ''),
-      x,
-      (p.y > 4.9 && p.y < 6.9) || (p.y > 9.9 && p.y < 11.9) ? y + 36 : y - 48,
-      colors[p.role],
-      15,
-    )
+      for (let [j, h] of p.h.entries()) {
+        const dx = x + (j ? -21 : 21)
+        if (h === 'A' || h === 'B') {
+          crate(dx, y - 5, 0.74)
+          star(dx, y - 3, 0.56, gold, 2)
+        } else part(h, dx, y - 6, 0.61)
+      }
+    const below =
+      (p.y > 4.9 && p.y < 6.9) || (p.y > 9.9 && p.y < 11.9) || p.y < 2
+    const nameY = y + (below ? 39 : p.role === 2 ? -66 : -56)
+    const held = p.h.map((k) => goods[k]).join('·')
+    const title = (me === i ? '나 · ' : p.bot ? '봇 ' : '') + roles[p.role]
+    if (i === me) {
+      const w = 90
+      box(x - w / 2, nameY - 12, w, 25, 8, gold, 2.2)
+      label(title, x, nameY + 1, 17)
+    } else tag(title, x, nameY, colors[p.role], 16)
+    if (held && (me === i || state.teacher)) {
+      tag(held, x, Math.max(17, nameY + (below ? 25 : -25)), 'white', 14)
+    }
     if (p.job || p.ret) {
       box(x - 26, y + 23, 52, 9, 3, ink)
       box(
@@ -642,11 +1028,38 @@ function draw(g, me, frac) {
   }
   const recent = g.log[0]
   if (recent && recent[1].includes('출고') && g.t - recent[0] < 38) {
-    let rise = low ? 0 : (g.t - recent[0]) * 0.95
-    tag('★ ' + recent[1], 1015, 205 - rise, mint, 19)
-    if (!low)
-      for (let i = 0; i < 10; i++)
-        dot(980 + i * 14, 224 + (i % 3) * 9 - rise, 3, colors[i % 4])
+    let age = (g.t - recent[0]) / 38
+    if (!low) {
+      for (let i = 0; i < 32; i++) {
+        const a = i * 2.4,
+          travel = 32 + age * (61 + ((i * 41) % 96))
+        const x = 990 + Math.cos(a) * travel
+        const y = 193 + Math.sin(a) * travel - age * 130 + age * age * 228
+        if (i % 5 === 0) star(x, y, 0.85, gold, 1.6)
+        else
+          local(
+            x,
+            y,
+            1,
+            () => box(-3, -6, 6, 12, 1, colors[i % 4], 1.2),
+            a + age * 11,
+          )
+      }
+    }
+    const pop = low ? 1 : 1 + 0.13 * Math.sin(Math.min(1, age * 4) * Math.PI)
+    local(
+      967,
+      190 - (low ? 0 : age * 45),
+      pop,
+      () => {
+        box(-126, -18, 252, 43, 13, '#e06825', 3)
+        box(-126, -23, 252, 40, 13, grad(-23, 40, '#fff397', '#ffbd24'), 3.5)
+        star(-105, -3, 1.1, '#ff8046', 1.8)
+        star(105, -3, 1.1, '#ff8046', 1.8)
+        label(recent[1], 0, -1, 22)
+      },
+      -0.055,
+    )
   }
   for (let q of g.pings) {
     let [x, y] = spots[q.id]
@@ -710,15 +1123,15 @@ const descriptions = {
 }
 function inspect(g, p) {
   let panel = document.getElementById('detail')
-  if (!panel) return
+  if (!panel || !panel.offsetWidth) return
   let id = hoverId || task(g, p).id || p?.target || 'COOL'
   if (id.startsWith('oil')) id = 'COOL'
   c = panel.getContext('2d')
   c.clearRect(0, 0, 320, 236)
-  box(0, 0, 320, 236, 18, '#102034')
+  box(0, 0, 320, 236, 18, grad(0, 236, '#183b72', '#0b1b43'))
   for (let i = 0; i < 320; i += 20)
     for (let j = 0; j < 150; j += 20) dot(i, j, 1.5, '#2d485f')
-  local(id.startsWith('PRESS') ? 108 : 160, 79, 2.35, () =>
+  local(id.startsWith('PRESS') ? 110 : 160, 79, 2.17, () =>
     machine(id, 0, 0, g, id === 'FUSE' ? g.events.power : true),
   )
   label(
