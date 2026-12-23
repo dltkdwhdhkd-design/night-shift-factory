@@ -649,6 +649,32 @@ function machine(id, x, y, g, active) {
       box(-6, -13, 12, 19, 2, '#607991')
       box(-15, active ? 1 : -15, 30, 10, 3, active ? red : mint, 2)
       stripes(-18, 13, 36)
+    } else if (id === 'SCAN') {
+      // Twin posts, rubber rollers and the illuminated scanning gate.
+      box(-29, 9, 58, 20, 5, '#4d5680', 3)
+      box(-26, 5, 52, 16, 4, '#899fc2', 2)
+      for (let j = -20; j <= 20; j += 8) box(j - 2, 7, 5, 11, 2, '#273766', 1.5)
+      for (const x of [-24, 24]) {
+        box(x - 5, -24, 10, 41, 3, '#ff9443', 2.5)
+        box(x - 3, -21, 3, 30, 1, '#ffdf86')
+        dot(x, 12, 2, ink)
+      }
+      box(-31, -29, 62, 15, 4, grad(-29, 15, '#fff2a0', '#fe8846'), 3)
+      box(-17, -25, 34, 8, 3, ink)
+      for (let i = 0; i < 4; i++)
+        box(
+          -14 + i * 8,
+          -23,
+          5,
+          4,
+          1,
+          !work || ratio > i / 4 ? mint : '#405481',
+        )
+      if (work) crate(0, 0, 0.68, true)
+      else shape('M-9 -1L-3 5L10 -7', null, 4, '#1d605f')
+      const beam = work ? -12 + 26 * Math.sin(ratio * Math.PI) : -11
+      box(-18, -13, 36, beam + 15, 1, '#5bfff659')
+      box(-18, beam, 36, 3, 1, '#acfff5', 1, '#1a9dba')
     } else if (id === 'TRUCK') {
       c.translate(-4, 0)
       oval(0, 23, 39, 7, '#12154360')
@@ -829,9 +855,99 @@ function lessonSpotlight(g, mine, time) {
 // The floor and inactive equipment rarely change. Rebuild a single layer
 // when their visual state changes. Keep the fan, belts and actors live.
 let factoryKey, factoryLayer
+const stageColors = [gold, mint, '#ffad72', '#f5a5ff']
+function progressPanel(g) {
+  if (g.lesson || !g.level) return
+  const color = stageColors[g.level - 1],
+    lv = rules.progression.levels[g.level - 1]
+  // Mount the four delivery badges on the existing service panel.
+  box(273, 554, 606, 62, 13, '#273663', 3)
+  box(277, 551, 598, 58, 11, grad(551, 58, '#31568c', '#18294f'), 2)
+  for (let x of [289, 862]) for (let y of [563, 598]) dot(x, y, 3, '#9ec5e7', 1)
+  pipe(312, 576, 167, 8)
+  for (let j = 0; j < 4; j++) {
+    const x = 318 + j * 55,
+      open = j < g.level
+    dot(x, 580, 23, open ? stageColors[j] : '#637699', 2.5)
+    dot(x, 580, 18, open ? '#263d71' : '#223456', 1.5)
+    c.save()
+    if (!open) c.globalAlpha = 0.36
+    toy(rules.progression.levels[j].toy, x, 581, 0.74)
+    c.restore()
+    if (j + 1 === g.level) star(x + 17, 563, 0.75, gold, 1.7)
+  }
+  box(516, 559, 331, 42, 8, ink, 1.5, '#56729c')
+  const next = g.nextLevel
+    ? sec(g.nextLevel - g.t) + '초 후 ' + (g.level + 1) + '단계'
+    : g.level === 4
+      ? g.practice
+        ? '묶음 ' + g.pairs + '회'
+        : '묶음 +' + rules.score.pairBonus + '점'
+      : '다음 근무 ' + (g.level + 1) + '단계'
+  label(g.level + '단계  ' + lv.title, 596, 580, 20, color)
+  box(675, 565, 2, 30, 1, '#3c5174')
+  label(next, 760, 580, 18, '#f6f8ff')
+}
+function gateB(g) {
+  box(225, 419, 608, 78, 13, '#25355a', 4)
+  for (let j = 0; j < 5; j++) {
+    const y = 424 + j * 13
+    box(230, y, 598, 13, 3, grad(y, 13, '#829bb8', '#4c638c'), 1.5)
+    for (const x of [242, 816]) dot(x, y + 6, 2, ink)
+  }
+  stripes(251, 430, 98)
+  stripes(707, 430, 98)
+  stripes(251, 474, 98)
+  stripes(707, 474, 98)
+  box(370, 426, 318, 59, 10, '#283659', 3)
+  box(375, 431, 308, 49, 7, '#142242', 1, '#789bd6')
+  toy('R', 411, 457, 0.95)
+  label('B라인 개방까지 ' + sec(g.nextLevel - g.t) + '초', 555, 457, 23, gold)
+}
+function levelNotice(g) {
+  if (g.lesson || !g.level) return
+  const sinceLevel = g.t - g.levelAt
+  const intro = sinceLevel < 100,
+    pairing = g.duo && g.duo.end > g.t
+  if (!intro && !pairing) return
+  const lv = rules.progression.levels[g.level - 1],
+    color = stageColors[g.level - 1]
+  const slide = low
+    ? 1
+    : intro
+      ? Math.min(1, sinceLevel / 7, (100 - sinceLevel) / 8)
+      : 1
+  local(576, 32 - (low ? 0 : (1 - slide) * 63), 1, () => {
+    box(-290, -28, 580, 56, 14, '#102046', 3, color)
+    box(-284, -22, 158, 44, 9, color)
+    toy(lv.toy, -255, 2, 0.89)
+    label(intro ? g.level + '단계' : '묶음 배송', -182, 1, 23)
+    const text = intro
+      ? lv.detail
+      : (g.duo.id === 'A' ? 'B' : 'A') +
+        '라인 ' +
+        sec(g.duo.end - g.t) +
+        '초 안에 출고' +
+        (g.practice ? '' : '  +' + rules.score.pairBonus + '점')
+    label(text, 76, 1, 21, 'white')
+    if (!intro)
+      box(
+        -111,
+        19,
+        (380 * (g.duo.end - g.t)) / (rules.score.pairWindow * 20),
+        4,
+        2,
+        color,
+      )
+  })
+}
 function factoryFloor(g, keys) {
   const key = [
     low,
+    g.level,
+    g.lesson ? 1 : 0,
+    g.pairs,
+    g.nextLevel ? sec(g.nextLevel - g.t) : 0,
     Object.keys(g.events).join(','),
     ...g.lines.map((l) =>
       [
@@ -874,10 +990,39 @@ function factoryFloor(g, keys) {
       }
     for (let [id, [x, y]] of Object.entries(spots)) {
       if (id.startsWith('oil') || id === 'COOL') continue
+      if (g.level === 1 && id.endsWith('_B')) continue
+      if (id === 'SCAN' && g.level < 3) {
+        box(x - 28, y - 24, 56, 50, 7, '#354c70', 3)
+        for (let j = -18; j <= 14; j += 8)
+          box(x - 24, y + j, 48, 6, 2, '#768cad', 1)
+        stripes(x - 25, y + 13, 49)
+        tag('3단계 검수', x, y - 4, '#dddfee', 14)
+        continue
+      }
       let l = g.lines[Number(id.endsWith('_B'))],
         col = id.endsWith('_A') ? mint : id.endsWith('_B') ? blue : gold
       let active = Object.keys(g.events).some((k) => keys[k] === id)
       if (id.startsWith('FIX') && !active) continue
+      if (!g.lesson && g.level === 1 && (id === 'BOX_H' || id === 'C')) {
+        c.save()
+        c.globalAlpha = 0.5
+        machine(id, x, y, g, active)
+        c.restore()
+        local(x, y + 1, 1, () => {
+          box(-7, -14, 14, 16, 6, ink, 3, '#f4f6fe')
+          box(-12, -4, 24, 18, 4, gold, 2)
+          dot(0, 4, 3, ink)
+          box(-1.5, 5, 3, 5, 0, ink)
+        })
+        tag(
+          '2단계',
+          x + (id === 'C' ? 0 : 50),
+          y - (id === 'C' ? 40 : 0),
+          gold,
+          15,
+        )
+        continue
+      }
       machine(id, x, y, g, active)
       if (id.startsWith('PRESS')) {
         tag('금형 ' + l.m, x + 23, y + 40, col, 15)
@@ -891,10 +1036,13 @@ function factoryFloor(g, keys) {
       else if (id.startsWith('FIX')) tag('수리', x, y + 40, red)
       else if (id === 'GEN' || id === 'TRUCK')
         tag(machineNames[id], x, y - 44, gold)
+      else if (id === 'SCAN') tag('검수', x, y + 43, '#ffc674', 17)
       else if (id === 'FUSE') tag('차단기', x + 58, y)
       else tag(machineNames[id], x, y - 40, gold)
     }
 
+    if (g.level === 1 && !g.lesson) gateB(g)
+    progressPanel(g)
     c = screen
     factoryKey = key
   }
@@ -968,6 +1116,7 @@ function draw(g, me, frac) {
     })
   }
   for (let [i, l] of g.lines.entries()) {
+    if (i && g.level === 1 && !g.lesson) continue
     let y = i ? 456 : 216
     const running = !g.events.power && !g.events['jam' + l.id]
     for (let start of [292, 548]) {
@@ -1051,7 +1200,7 @@ function draw(g, me, frac) {
           l.need.length ? 'white' : mint,
         )
         tag(
-          l.power ? '연결 완료' : '팩 필요',
+          l.toy === 'K' ? powerLabel(l) : l.power ? '연결 완료' : '팩 필요',
           504,
           y - 40,
           l.power ? mint : gold,
@@ -1157,8 +1306,10 @@ function draw(g, me, frac) {
       for (let [j, h] of p.h.entries()) {
         const dx = x + (j ? -21 : 21)
         if (h === 'A' || h === 'B') {
-          crate(dx, y - 5, 0.74)
-          star(dx, y - 3, 0.56, gold, 2)
+          const scan = g.lines.find((l) => l.id === h)?.scan
+          crate(dx, y - 5, 0.74, scan)
+          if (scan) label('!', dx, y - 4, 18, ink)
+          else star(dx, y - 3, 0.56, gold, 2)
         } else part(h, dx, y - 6, 0.61)
       }
     const below =
@@ -1202,6 +1353,11 @@ function draw(g, me, frac) {
       )
     }
   }
+  if (g.level >= 3 && g.lines.some((l) => l.stage === 6 && l.scan)) {
+    const [x, y] = spots.SCAN
+    tag('검수 필요', x, y - 48, gold)
+  }
+  levelNotice(g)
   if (g.lesson) lessonSpotlight(g, mine, time)
   const recent = g.log[0]
   if (recent && recent[1].includes('출고') && g.t - recent[0] < 38) {
@@ -1299,6 +1455,8 @@ function hitMachine(e) {
   for (const [k, [sx, sy]] of Object.entries(spots)) {
     if (
       k.startsWith('oil') ||
+      (k === 'SCAN' && state.g.level < 3) ||
+      (k.endsWith('_B') && state.g.level === 1) ||
       (k.startsWith('FIX') && !state.g.events['jam' + k.at(-1)])
     )
       continue
@@ -1331,9 +1489,10 @@ const descriptions = {
   GEN: '설비용 팩 충전',
   FUSE: '정전 때 전력 복구',
   IN: '필요한 원료 투입',
-  POWER: '충전팩 한 개 연결',
+  POWER: '충전팩 연결 · 로켓은 2개',
   PRESS: '1~4 금형 · Space 가동',
   PACK: '상자 배치 · 제품 포장',
+  SCAN: '자동차 · 로켓 출고 전 검수',
   TRUCK: '완제품을 들고 출고',
   FIX: '막힌 벨트 복구',
   BOX: '빈 상자 가져가기',

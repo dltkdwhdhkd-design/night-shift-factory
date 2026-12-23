@@ -203,6 +203,12 @@ const E=(()=>{const map = {
       "y": 9,
       "id": "PACK_B",
       "label": "포장"
+    },
+    {
+      "x": 20,
+      "y": 9,
+      "id": "SCAN",
+      "label": "검수"
     }
   ],
   "legend": {
@@ -247,7 +253,7 @@ const E=(()=>{const map = {
 }
 ,
   R = {
-  "version": "1.0",
+  "version": "1.1",
   "units": "시간은 초, 좌표는 칸, 속도는 칸/초, ms는 밀리초, 틱은 0.05초. 닫힌 구간은 양끝을 포함한다.",
   "room": {
     "teacher": 1,
@@ -283,7 +289,7 @@ const E=(()=>{const map = {
     },
     "quick": {
       "shifts": [
-        2
+        1
       ],
       "work": 180,
       "vote": 0,
@@ -292,12 +298,6 @@ const E=(()=>{const map = {
     "practice": {
       "work": 120,
       "countdown": 0,
-      "A": "D",
-      "B": "R",
-      "open": [
-        0,
-        30
-      ],
       "deadline": false,
       "firstJamA": 60,
       "botRepairWait": 8,
@@ -306,7 +306,6 @@ const E=(()=>{const map = {
       "hintAfter": 8
     },
     "firstA": 0,
-    "firstB": 6,
     "change": 2,
     "minNewOrderTime": 12,
     "resume": 3
@@ -391,23 +390,23 @@ const E=(()=>{const map = {
       "heavySeconds": 56,
       "events": [
         {
-          "atSecond": 40,
-          "event": "jamA"
+          "event": "jamA",
+          "atSecond": 60
         },
         {
-          "atSecond": 90,
-          "event": "oilW"
+          "event": "oilW",
+          "atSecond": 108
         },
         {
-          "atSecond": 140,
-          "event": "power"
+          "event": "jamB",
+          "atSecond": 148
         }
       ]
     },
     {
       "shift": 2,
-      "A": "VDRKRD",
-      "B": "RKDVDR",
+      "A": "VDRVRD",
+      "B": "RVDVDR",
       "lightSeconds": 45,
       "heavySeconds": 51,
       "events": [
@@ -498,7 +497,9 @@ const E=(()=>{const map = {
     "wrap": {
       "출고": 1.2,
       "기타": 2
-    }
+    },
+    "rocketPacks": 2,
+    "scanSeconds": 1.2
   },
   "heat": {
     "initial": 0,
@@ -543,7 +544,9 @@ const E=(()=>{const map = {
       "만료 오름",
       "정밀 성공 내림",
       "공동 순위"
-    ]
+    ],
+    "pairWindow": 12,
+    "pairBonus": 60
   },
   "upgrades": {
     "choose": 1,
@@ -602,6 +605,118 @@ const E=(()=>{const map = {
     "roomIdle": 3600,
     "closeWarning": 300,
     "checkpoint": 5
+  },
+  "progression": {
+    "levels": [
+      {
+        "title": "첫 출고",
+        "toy": "D",
+        "detail": "A라인에서 오리 만들기",
+        "deck": 1
+      },
+      {
+        "title": "두 줄 가동",
+        "toy": "R",
+        "detail": "B라인 개방 · 로봇은 전지와 완충 상자",
+        "deck": 1
+      },
+      {
+        "title": "중량 주문",
+        "toy": "V",
+        "detail": "자동차는 원료 3개 · 포장 후 검수",
+        "bDelay": 6,
+        "deck": 2
+      },
+      {
+        "title": "특급 배송",
+        "toy": "K",
+        "detail": "로켓은 충전팩 2개 · 검수 후 출고",
+        "bDelay": 3,
+        "deck": 3
+      }
+    ],
+    "full": [
+      [
+        [
+          0,
+          1
+        ],
+        [
+          35,
+          2
+        ]
+      ],
+      [
+        [
+          0,
+          3
+        ]
+      ],
+      [
+        [
+          0,
+          4
+        ]
+      ]
+    ],
+    "quick": [
+      [
+        0,
+        1
+      ],
+      [
+        25,
+        2
+      ],
+      [
+        65,
+        3
+      ],
+      [
+        115,
+        4
+      ]
+    ],
+    "practice": [
+      [
+        0,
+        1
+      ],
+      [
+        30,
+        2
+      ],
+      [
+        55,
+        3
+      ],
+      [
+        85,
+        4
+      ]
+    ],
+    "quickEvents": [
+      {
+        "event": "jamA",
+        "atSecond": 46
+      },
+      {
+        "event": "oilW",
+        "atSecond": 82
+      },
+      {
+        "event": "power",
+        "atSecond": 106
+      },
+      {
+        "event": "jamB",
+        "atSecond": 136
+      },
+      {
+        "event": "oilE",
+        "atSecond": 158
+      }
+    ]
   }
 }
 
@@ -625,8 +740,10 @@ function reach(p, id) {
     dy = y - p.y
   if (Math.hypot(dx, dy) > 1.55001) return false
   for (let i = 1; i < 20; i++) {
-    let a = p.x + (i * dx) / 20,
-      b = p.y + (i * dy) / 20
+    // Use the same tile for a ray through an exact grid corner whether
+    // approached by repeated movement or by a grid-centred path search.
+    let a = p.x + (i * dx) / 20 + 1e-8,
+      b = p.y + (i * dy) / 20 + 1e-8
     if (Math.floor(a) === Math.floor(x) && Math.floor(b) === Math.floor(y))
       return true
     if (wall(a, b)) return false
@@ -670,10 +787,43 @@ const incident = {
 }
 const raw = ['P', 'G', 'C'],
   product = (p) => ['A', 'B'].includes(p.h[0])
-function create(shift, up, rotation, practice = false, lesson = false) {
+// All teams share the simulation clock. Level changes replace the upcoming
+// deck, never a partially assembled or carried product.
+function updateLevel(g) {
+  g.pairs ??= 0
+  const levels = R.progression
+  const schedule = g.practice
+    ? levels.practice
+    : g.quick
+      ? levels.quick
+      : levels.full[g.shift - 1]
+  const i = schedule.findLastIndex(([start]) => start * 20 <= g.t)
+  g.level = schedule[i][1]
+  g.levelAt = schedule[i][0] * 20
+  g.nextLevel = schedule[i + 1] ? schedule[i + 1][0] * 20 : null
+  for (const l of g.lines) {
+    l.deckAt = 0
+    l.nextToy = deck(g, l)[0]
+  }
+}
+function deck(g, l) {
+  if (g.level === 1) return 'D'
+  const r = R.shifts[R.progression.levels[g.level - 1].deck - 1]
+  return r[l.id]
+}
+function create(
+  shift,
+  up,
+  rotation,
+  practice = false,
+  lesson = false,
+  quick = false,
+) {
   const g = {
     shift,
+    quick,
     practice,
+    pairs: 0,
     up,
     t: 0,
     heat: 0,
@@ -718,12 +868,17 @@ function create(shift, up, rotation, practice = false, lesson = false) {
       ping: 0,
     })
   }
+  updateLevel(g)
+  if (lesson) g.nextLevel = null
+  const bOpen =
+    g.nextLevel ?? (R.progression.levels[g.level - 1].bDelay || 0) * 20
   g.lines = ['A', 'B'].map((id, i) => ({
     id,
     n: 0,
     stage: 0,
     m: 1,
-    next: i * (practice ? 600 : 120),
+    deckAt: 0,
+    next: i ? (lesson ? null : bOpen) : 0,
   }))
   open(g, g.lines[0])
   if (practice && lesson) g.lesson = lessonStep(g)
@@ -753,15 +908,31 @@ function lessonStep(g) {
   return goal(10, 3, 'TRUCK')
 }
 function open(g, l) {
-  let r = R.shifts[g.shift - 1],
-    seq = g.practice ? (l.id === 'A' ? 'D' : 'R') : r[l.id],
-    toy = R.recipes.find((v) => v.id === seq[l.n % seq.length])
+  let r = R.shifts[R.progression.levels[g.level - 1].deck - 1],
+    seq = deck(g, l)
+  // In a short session one old order may occupy A until the next level.
+  // Give the new model to the first free line, without removing old work.
+  if (
+    (g.quick || g.practice) &&
+    g.level >= 3 &&
+    l.id === 'B' &&
+    g.lines.every((line) => line.deckAt === 0)
+  ) {
+    const a = g.lines[0]
+    l.deckAt = seq.indexOf(R.progression.levels[g.level - 1].toy)
+    a.deckAt = 1
+    a.nextToy = deck(g, a)[1]
+  }
+  const toy = R.recipes.find((v) => v.id === seq[l.deckAt % seq.length])
   let limit = (toy.weight === 'heavy' ? r.heavySeconds : r.lightSeconds) * 20
   Object.assign(l, {
     n: l.n + 1,
     uid: l.id + (l.n + 1),
     toy,
-    nextToy: seq[(l.n + 1) % seq.length],
+    nextToy: seq[(l.deckAt + 1) % seq.length],
+    deckAt: l.deckAt + 1,
+    scan: toy.weight === 'heavy',
+    secondPack: toy.id === 'K' && R.production.rocketPacks === 2,
     limit,
     end: g.practice ? null : g.t + limit,
     stage: 1,
@@ -807,15 +978,20 @@ function reset(p) {
     holding: false,
   })
 }
+function requiresScan(g, p) {
+  return product(p) && g.lines.some((l) => l.id === p.h[0] && l.scan)
+}
 function valid(g, p, id) {
   let l = line(g, id),
     h = p.h[0],
     empty = !h
   if (incident[id]) return !!g.events[incident[id]] && empty
+  if (g.level === 1 && (id === 'C' || id === 'BOX_H')) return false
   if (raw.includes(id))
     return empty || (p.role === 0 && raw.includes(h) && p.h.length === 1)
   if (id.startsWith('BOX')) return empty
-  if (id === 'TRUCK') return product(p)
+  if (id === 'SCAN') return requiresScan(g, p) && !busy(g, 'SCAN')
+  if (id === 'TRUCK') return product(p) && !requiresScan(g, p)
   if (id === 'GEN' || id === 'COOL')
     return empty && !g.events.power && (id === 'GEN' || (g.heat > 0 && !g.cool))
   if (!l?.stage) return false
@@ -834,7 +1010,11 @@ function valid(g, p, id) {
 }
 function target(g, p) {
   let candidates = Object.keys(devices).filter(
-    (id) => reach(p, id) && (!incident[id] || g.events[incident[id]]),
+    (id) =>
+      !(id === 'SCAN' && g.level < 3) &&
+      !(g.level === 1 && id.endsWith('_B')) &&
+      reach(p, id) &&
+      (!incident[id] || g.events[incident[id]]),
   )
   function rank(id) {
     let [x, y] = devices[id],
@@ -878,6 +1058,8 @@ function use(g, p, id, uid, mold) {
   p.until = 0
   if (l && uid !== l.uid) return message(g, p, '주문이 바뀌었어요')
   if (mold && id.startsWith('PRESS') && l.stage === 1) {
+    if (!g.lesson && mold > g.level)
+      return message(g, p, '아직 열리지 않은 금형이에요')
     l.m = mold
     return
   }
@@ -885,7 +1067,14 @@ function use(g, p, id, uid, mold) {
     let reason = h
       ? '다른 짐은 반납을 길게 눌러 돌려주세요'
       : '지금 사용할 수 없어요'
-    if (l && !l.stage) reason = '다음 주문 대기'
+    if (g.level === 1 && (id === 'C' || id === 'BOX_H'))
+      reason = '로봇 주문이 열리면 사용할 수 있어요'
+    else if (l && !l.stage) reason = '다음 주문 대기'
+    else if (id === 'SCAN')
+      reason = requiresScan(g, p)
+        ? '검수대 사용 중'
+        : '포장한 자동차나 로켓을 가져오세요'
+    else if (requiresScan(g, p)) reason = '먼저 오른쪽 아래 검수대에 들르세요'
     else if (product(p)) reason = '완제품은 오른쪽 트럭으로 옮기세요'
     else if (id === 'TRUCK') reason = '포장대에서 완제품을 먼저 가져오세요'
     else if (id === 'COOL' && !h)
@@ -935,6 +1124,7 @@ function use(g, p, id, uid, mold) {
     job(g, p, id, s[tech ? 0 : 1] - (g.up.includes(6) ? 0.6 : 0))
   } else if (raw.includes(id)) p.h.push(id)
   else if (id.startsWith('BOX')) p.h.push(id.at(-1))
+  else if (id === 'SCAN') job(g, p, id, R.production.scanSeconds)
   else if (id === 'GEN') job(g, p, id, tech ? 1.5 : 2.4)
   else if (id === 'COOL') job(g, p, id, tech ? 1.6 : 2.6)
   else if (id.startsWith('IN'))
@@ -946,7 +1136,10 @@ function use(g, p, id, uid, mold) {
       return false
     })
   else if (id.startsWith('POWER')) {
-    l.power = true
+    if (l.secondPack) {
+      l.secondPack = false
+      message(g, p, '로켓 충전 1/2 · 팩 하나 더!')
+    } else l.power = true
     p.h = []
     mark(p, 4)
   } else if (id.startsWith('PRESS')) {
@@ -999,7 +1192,15 @@ function use(g, p, id, uid, mold) {
 function finish(g, p) {
   let id = p.job.id
   p.job = null
-  if (id === 'GEN') p.h = ['PACK']
+  if (id === 'SCAN') {
+    const l = g.lines.find(
+      (l) => l.id === p.h[0] && l.stage === 6 && l.owner === p.i,
+    )
+    if (l?.scan) {
+      l.scan = false
+      message(g, p, '검수 통과 · 트럭으로!')
+    }
+  } else if (id === 'GEN') p.h = ['PACK']
   else if (id === 'COOL') {
     g.heat = Math.max(0, g.heat - 40)
     g.cool = 120
@@ -1027,15 +1228,21 @@ function close(g, l) {
         Math.floor((20 * (l.end - g.t)) / l.limit) +
         (l.hit ? 15 : 0) +
         5 * Math.min(5, g.streak)
+    const paired = g.level === 4 && g.duo?.id !== l.id && g.duo?.end >= g.t
+    if (g.level === 4) {
+      if (paired) {
+        g.pairs++
+        if (!g.practice) points += R.score.pairBonus
+        g.duo = null
+      } else g.duo = { id: l.id, end: g.t + R.score.pairWindow * 20 }
+    }
     g.points += points
     g.best = Math.max(g.best, ++g.streak)
     g.ships++
     mark(g.ps[l.owner], 8)
     log(
       g,
-      l.id +
-        ' ' +
-        l.toy.label +
+      (paired ? '★ 묶음' : l.id + ' ' + l.toy.label) +
         ' 출고 ' +
         (g.practice ? '완료' : '+' + points),
     )
@@ -1046,7 +1253,11 @@ function close(g, l) {
     log(g, l.id + ' 주문 만료')
   }
   for (let p of g.ps) {
-    if (p.h[0] === l.id) p.h = []
+    if (p.h[0] === l.id) {
+      if (p.job?.id === 'SCAN') p.job = null
+      if (p.auto?.id === 'SCAN' || p.auto?.id === 'TRUCK') p.auto = null
+      p.h = []
+    }
     if (p.job?.id === 'PACK_' + l.id) p.job = null
   }
   l.ship = false
@@ -1057,7 +1268,7 @@ function goal(g, p) {
   let h = p.h[0],
     ls = g.lines.filter((l) => l.stage).sort((a, b) => a.end - b.end),
     jobs = ls.filter((l) => l.stage === 1)
-  if (product(p)) return 'TRUCK'
+  if (product(p)) return requiresScan(g, p) ? 'SCAN' : 'TRUCK'
   if (raw.includes(h) || (!h && p.role === 0)) {
     for (let l of jobs) {
       let need = l.need.slice(),
@@ -1284,11 +1495,13 @@ function hint(g, l) {
       : !l.power
         ? 'POWER_' + l.id
         : 'PRESS_' + l.id
-  if (l.stage === 6) return 'TRUCK'
+  if (l.stage === 6) return l.scan ? 'SCAN' : 'TRUCK'
   return 'PACK_' + l.id
 }
 function step(g, live = true) {
   g.t++
+  if (!g.lesson && (!g.level || g.t === g.nextLevel)) updateLevel(g)
+  if (g.duo && g.duo.end < g.t) g.duo = null
   let power = !g.events.power
   if (g.cool) g.cool--
   g.pings = g.pings.filter((q) => q.end > g.t)
@@ -1332,7 +1545,9 @@ function step(g, live = true) {
     ? []
     : g.practice
       ? [{ event: 'jamA', atSecond: 60 }]
-      : R.shifts[g.shift - 1].events
+      : g.quick
+        ? R.progression.quickEvents
+        : R.shifts[g.shift - 1].events
   for (let { atSecond, event } of schedule)
     if (atSecond * 20 === g.t)
       g.events[event] =
@@ -1365,7 +1580,13 @@ function step(g, live = true) {
       continue
     }
     if (l.stage && l.end && l.end <= g.t) close(g, l)
-    if (!l.stage && l.next <= g.t && live && end - g.t >= 240) open(g, l)
+    if (
+      !l.stage &&
+      l.next <= g.t &&
+      live &&
+      end - g.t >= R.clock.minNewOrderTime * 20
+    )
+      open(g, l)
     let i =
       l.stage === 1
         ? ready(l) && !power
@@ -1537,6 +1758,7 @@ function shift(r) {
         r.rotate ? r.shift - 1 : 0,
         r.mode === 'practice',
         r.lesson,
+        r.mode === 'quick',
       )
       t.g.ps.forEach((p, i) => (p.bot = !r.lesson && !live(t.seats[i])))
       t.votes = Array(4).fill(0)
@@ -1545,7 +1767,7 @@ function shift(r) {
   else phase(r, 'count', 60)
 }
 function start(r) {
-  r.shift = r.mode === 'quick' ? 2 : 1
+  r.shift = 1
   r.round++
   for (let t of r.teams) {
     t.active = present(t)
@@ -1579,6 +1801,7 @@ function record(r, t) {
     hits: g.hits,
     tries: g.tries,
     best: g.best,
+    pairs: g.pairs || 0,
     wait: g.wait.slice(),
     cause: m ? causes[g.wait.indexOf(m)] : '대기 없음',
     delay: m / 20,
@@ -2337,8 +2560,8 @@ async function exchange() {
 // fixed for this protocol version. The mask distinguishes null from absent.
 const schemas = [
   'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks',
-  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson',
-  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship',
+  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson level levelAt nextLevel quick pairs duo',
+  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship scan secondPack deckAt',
   'x y role h bot job dash auto target cd ret ping recall msg',
 ].map((keys) => keys.split(' '))
 function packRow(obj, index) {

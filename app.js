@@ -119,6 +119,8 @@ function chime(...tones) {
 function feedback(before, s) {
   const g = s.g
   if (!vol || g.t <= before.t || s.paused || s.resume) return
+  if (g.level > before.level) return chime(523, 659, 784, 1047, 1319)
+  if (g.pairs > before.pairs) return chime(784, 1047, 1319, 1568)
   if (g.ships > before.ships)
     return chime(523, 659, 784, g.streak > 1 ? 1319 : 1047)
   if (g.lost > before.lost) return chime(330, 220)
@@ -387,6 +389,68 @@ function precisionMeter(l, p) {
   )
 }
 
+// Reuse the same illustrated toys on the route card and the order board.
+const badges = new Set()
+function badge(id) {
+  if (!badges.has(id)) {
+    const icon = document.createElement('canvas'),
+      old = c
+    icon.width = icon.height = 96
+    c = icon.getContext('2d')
+    toy(id, 47, 50, 1.93)
+    c = old
+    document.documentElement.style.setProperty(
+      '--badge-' + id,
+      'url("' + icon.toDataURL() + '")',
+    )
+    badges.add(id)
+  }
+  return (
+    '<span aria-hidden="true" class="toy-badge" style="background-image:var(--badge-' +
+    id +
+    ')"></span>'
+  )
+}
+function routeCard(mode, level = 0) {
+  const times =
+    mode === 'full'
+      ? ['첫 근무', '35초 후', '2근무', '3근무']
+      : rules.progression[mode].map(([s]) => clock(s * 20))
+  return (
+    '<div class="level-route">' +
+    rules.progression.levels
+      .map(
+        (v, i) =>
+          '<div class="lv' +
+          (i + 1) +
+          (i + 1 === level ? ' current' : '') +
+          '">' +
+          badge(v.toy) +
+          '<div><small>' +
+          (i + 1) +
+          '단계 · ' +
+          times[i] +
+          '</small><b>' +
+          v.title +
+          '</b></div></div>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function levelBadge(g) {
+  if (!g?.level) return ''
+  const level = rules.progression.levels[g.level - 1]
+  return (
+    '<b class="level-badge lv' +
+    g.level +
+    '">' +
+    g.level +
+    '단계<span> · ' +
+    level.title +
+    '</span></b>'
+  )
+}
 function guide() {
   show(
     '야간조 작업 수첩',
@@ -404,6 +468,8 @@ function guide() {
             '</p>',
         )
         .join('') +
+      routeCard(state?.mode || 'full', state?.g?.level) +
+      '<p>① A에서 오리를 만드세요. ② B가 열리면 로봇은 전지와 완충 상자를 준비하세요. ③ 자동차와 로켓은 포장 후 오른쪽 아래 검수대를 거쳐 트럭으로 갑니다. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>' +
       '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
@@ -433,7 +499,9 @@ function practice() {
   show(
     '개인 연습',
     lessonInvite() +
-      '<p>120초 동안 세 도우미와 함께할 역할을 고르세요.</p><div class="roles">' +
+      '<p>120초 동안 도우미 세 명과 네 단계를 연습해 보세요. 주문은 만료되지 않아요.</p>' +
+      routeCard('practice') +
+      '<div class="roles">' +
       roles
         .map((v, i) =>
           btn(
@@ -468,7 +536,7 @@ function createRoom() {
           (i + 1) * 4 +
           '명</option>',
       ).join('') +
-      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 2번째 근무만 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><p>이 탭이 공장을 운영합니다. 수업 중 닫지 마세요. 새로고침하면 같은 탭에서 자동 복구를 시도합니다.</p>' +
+      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 4단계 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><p>이 탭이 공장을 운영합니다. 수업 중 닫지 마세요. 새로고침하면 같은 탭에서 자동 복구를 시도합니다.</p>' +
       btn('방 열기', 'make()', 'gold wide'),
   )
 }
@@ -834,6 +902,7 @@ function lobby(s) {
     '　접속 ' +
     n +
     '명</p>' +
+    routeCard(s.mode) +
     routeInfo(s) +
     (s.teacher
       ? '<div class="row">' +
@@ -910,6 +979,13 @@ function summary(h) {
         (h.tries ? h.hits + '/' + h.tries : '시도 없음') +
         ' · 최장 연속 ' +
         h.best +
+        (h.pairs
+          ? ' · 묶음 ' +
+            h.pairs +
+            '회 (+' +
+            h.pairs * rules.score.pairBonus +
+            '점)'
+          : '') +
         '<p>가장 긴 대기　<b>' +
         h.cause +
         ' ' +
@@ -973,6 +1049,18 @@ function meeting(s) {
       : '<p>다음 역할은 ' +
         roles[(s.b + (s.rotate ? s.shift : 0)) % 4] +
         '입니다. 마감 전까지 바꿀 수 있어요.</p>') +
+    '<div class="preview-level lv' +
+    (s.shift + 2) +
+    '">' +
+    badge(rules.progression.levels[s.shift + 1].toy) +
+    '<div><b>다음 근무 · ' +
+    (s.shift + 2) +
+    '단계 ' +
+    rules.progression.levels[s.shift + 1].title +
+    '</b><br>' +
+    rules.progression.levels[s.shift + 1].detail +
+    (s.shift === 2 ? ' · 두 라인을 12초 안에 연달아 출고하면 +60점' : '') +
+    '</div></div>' +
     summary(s.history.at(-1)) +
     '<div class="grid">' +
     upgrades
@@ -1011,6 +1099,8 @@ function result(s) {
       s.history[0].ships +
       '개</b> · 정밀 성공 ' +
       s.history[0].hits +
+      '회 · 묶음 배송 ' +
+      (s.history[0]?.pairs || 0) +
       '회</div>' +
       '<p>다음 근무에서는 ' +
       (s.history[0]?.cause || '작업 순서') +
@@ -1067,7 +1157,7 @@ function csv(detail) {
   let rows = [
     detail
       ? '경기,근무,모둠,좌석,역할,제어 초,원료,가동,정밀 성공,팩,냉각,수리,포장,출고,정밀 시도'
-      : '경기,모드,근무,모둠,점수,출고,만료,정밀 성공,정밀 시도,최장 연속,병목,선초,과열 초,도우미 %,개선 설비',
+      : '경기,모드,근무,모둠,점수,출고,만료,정밀 성공,정밀 시도,최장 연속,묶음 배송,병목,선초,과열 초,도우미 %,개선 설비',
   ]
   state.all.forEach((team, i) =>
     team.forEach((h) => {
@@ -1112,6 +1202,7 @@ function csv(detail) {
             h.hits,
             h.tries,
             h.best,
+            h.pairs || 0,
             h.cause,
             h.delay.toFixed(1),
             h.hot.toFixed(1),
@@ -1135,7 +1226,9 @@ function warnings(g) {
   if (g.lesson) return {}
   let events = g.practice
     ? [{ event: 'jamA', atSecond: 60 }]
-    : rules.shifts[g.shift - 1].events
+    : g.quick
+      ? rules.progression.quickEvents
+      : rules.shifts[g.shift - 1].events
   return Object.fromEntries(
     events
       .filter((e) => e.atSecond * 20 > g.t && e.atSecond * 20 <= g.t + 100)
@@ -1162,7 +1255,21 @@ function requestName(q) {
     machineNames[q.id]
   )
 }
+function powerLabel(l) {
+  if (l.toy === 'K') return '팩 ' + (l.power ? 2 : l.secondPack ? 0 : 1) + '/2'
+  return l.power ? '팩 ✓' : '팩 필요'
+}
 function order(g, l, i) {
+  if (i === 1 && g.level === 1 && !l.stage)
+    return btn(
+      badge('R') +
+        '<b>B라인 준비 중</b>　' +
+        sec(l.next - g.t) +
+        '초 후 개방<br>로봇 · 판재 + 전지 · 완충 상자',
+      '',
+      'locked-line',
+      true,
+    )
   if (!l.stage)
     return btn(
       l.id +
@@ -1178,7 +1285,7 @@ function order(g, l, i) {
     '',
     [
       l.need.map((k) => goods[k]).join(' ') || '원료 ✓',
-      l.power ? '팩 ✓' : '팩 필요',
+      powerLabel(l),
       '금형 ' + r.mold + (l.m === r.mold ? ' ✓' : ' 필요'),
     ].join(' · '),
     '가공 ' +
@@ -1188,7 +1295,11 @@ function order(g, l, i) {
     g.events['jam' + l.id] ? '벨트 막힘' : '이송 중',
     l.box ? '포장하세요' : '제품 도착',
     '완제품 수령',
-    '트럭에 싣기',
+    l.scan
+      ? g.ps.some((v) => v.job?.id === 'SCAN' && v.h[0] === l.id)
+        ? '검수 중'
+        : '검수대 → 트럭'
+      : '트럭에 싣기',
   ][l.stage]
   if (g.events.power && l.stage <= 3) status = '정전 · 차단기 복구 필요'
   else if (g.lock && l.stage === 1) status = '과열 · 냉각 필요'
@@ -1230,9 +1341,12 @@ function order(g, l, i) {
       goods[r.box] +
       ' 상자 ' +
       (l.box ? '✓' : '') +
-      '<small class="optional">　다음 ' +
-      toys[l.nextToy] +
-      '</small><br>' +
+      (g.duo && g.duo.id !== l.id
+        ? '<span class="pair-timer"> 묶음 ' + sec(g.duo.end - g.t) + '초</span>'
+        : '<small class="optional">　' +
+          (l.scan ? '검수 필수' : '다음 ' + toys[l.nextToy]) +
+          '</small>') +
+      '<br>' +
       (request
         ? '<span class="request">' +
           (roles[request.by] || '동료') +
@@ -1264,6 +1378,8 @@ function task(g, p) {
         '%',
     )
   if (p.auto) return tip(p.auto, machineNames[p.auto] + ' 이동 중')
+  if ((h === 'A' || h === 'B') && lines.find((l) => l.id === h)?.scan)
+    return tip('SCAN', '오른쪽 아래 검수대를 먼저 거치세요')
   if (h === 'A' || h === 'B')
     return tip(
       'TRUCK',
@@ -1274,7 +1390,12 @@ function task(g, p) {
   if (h === 'PACK') {
     let l = open.find((l) => !l.power)
     return l
-      ? tip('POWER_' + l.id, l.id + ' 전원에 충전팩을 연결하세요')
+      ? tip(
+          'POWER_' + l.id,
+          l.id +
+            ' 전원에 충전팩 연결' +
+            (l.toy === 'K' ? ' · ' + (l.secondPack ? '1/2' : '2/2') : '하세요'),
+        )
       : tip(null, '새 주문을 기다리거나 R로 반납하세요')
   }
   if (h === 'H' || h === 'S') {
@@ -1309,21 +1430,32 @@ function task(g, p) {
         ? '지금! 정밀 버튼 또는 Space'
         : '초록 구간에서 정밀 버튼 또는 Space',
     )
-  if (g.events.power && (p.role === 2 || p.role === 1 || g.practice))
+  if (
+    g.events.power &&
+    (p.role === 2 || p.role === 1 || g.practice) &&
+    !g.ps.some((v) => v.job?.id === 'FUSE' || v.auto === 'FUSE')
+  )
     return tip('FUSE', '위쪽 차단기를 복구하세요')
   if (
     !g.events.power &&
     g.heat &&
     !g.cool &&
+    !g.ps.some((v) => v.job?.id === 'COOL' || v.auto === 'COOL') &&
     (g.lock || (g.heat >= 70 && (p.role === 2 || g.practice)))
   )
     return tip('COOL', '냉각 팬을 눌러 열을 40 낮추세요')
   if (p.role === 2 || g.practice) {
     for (let l of g.lines)
-      if (g.events['jam' + l.id])
+      if (
+        g.events['jam' + l.id] &&
+        !g.ps.some(
+          (v) => v.job?.id === 'FIX_' + l.id || v.auto === 'FIX_' + l.id,
+        )
+      )
         return tip('FIX_' + l.id, l.id + ' 벨트의 빨간 표시를 클릭하세요')
     for (let k of ['oilW', 'oilE'])
-      if (g.events[k]) return tip(k, '기름을 청소하세요')
+      if (g.events[k] && !g.ps.some((v) => v.job?.id === k || v.auto === k))
+        return tip(k, '기름을 청소하세요')
   }
   const moldFor = (l) => rules.recipes.find((r) => r.id === l.toy).mold
   const changeMold = (l) =>
@@ -1335,7 +1467,7 @@ function task(g, p) {
     const ready = open.find(
       (l) => !l.need.length && l.power && l.m === moldFor(l),
     )
-    if (ready && !g.lock)
+    if (ready && !g.lock && !g.events.power)
       return tip(
         'PRESS_' + ready.id,
         ready.id + ' 프레스 준비 완료 · 눌러서 가동',
@@ -1343,8 +1475,15 @@ function task(g, p) {
     const change = open.find((l) => l.m !== moldFor(l))
     if (change) return changeMold(change)
   }
-  if (p.role === 2 && open.some((l) => !l.power))
-    return tip('GEN', '충전기에서 팩을 만드세요')
+  if (p.role === 2 && !g.events.power && open.some((l) => !l.power)) {
+    const l = open.find((v) => !v.power)
+    return tip(
+      'GEN',
+      l.toy === 'K' && !l.secondPack
+        ? '로켓용 충전팩 한 개 더 만들기'
+        : '충전기에서 팩을 만드세요',
+    )
+  }
   if (p.role === 3) {
     let l = lines.find((l) => l.stage === 5 || (l.stage === 4 && l.box))
     if (l)
@@ -1376,6 +1515,7 @@ function task(g, p) {
       if (l.need.length || !l.power) continue
     } else if (
       id === 'TRUCK' ||
+      id === 'SCAN' ||
       (id === 'FUSE' && !g.events.power) ||
       (id === 'COOL' && (g.cool || g.events.power || !g.heat)) ||
       (id.startsWith('FIX') && !g.events['jam' + id.at(-1)])
@@ -1383,6 +1523,8 @@ function task(g, p) {
       continue
     if (id) return tip(id, roles[q.by] + ' 요청 · ' + machineNames[id])
   }
+  if (g.events.power)
+    return tip(null, '차단기를 복구하는 동안 다음 주문을 준비하세요')
   if (p.role === 1 && open.length) {
     const l = open[0]
     return tip(
@@ -1483,7 +1625,9 @@ function play(s) {
           1 +
           '모둠 · ' +
           (s.mode === 'quick' ? '단판' : s.shift + '근무')) +
-      '</b><span class="big">' +
+      '</b>' +
+      levelBadge(g) +
+      '<span class="big">' +
       clock(s.phase === 'count' ? 3600 : s.left) +
       '</span><span class="pill">' +
       (s.mode === 'practice'
@@ -1551,12 +1695,36 @@ function play(s) {
             ? '모둠 선택'
             : sec(s.left)) +
       '</strong>' +
+      (g?.level && !s.paused && !s.resume
+        ? '<div class="count-level lv' +
+          g.level +
+          '">' +
+          badge(rules.progression.levels[g.level - 1].toy) +
+          '<b>' +
+          g.level +
+          '단계 · ' +
+          rules.progression.levels[g.level - 1].title +
+          '</b></div>' +
+          rules.progression.levels[g.level - 1].detail +
+          '<br>'
+        : '') +
       (s.network?.autoPaused
         ? '학생 연결이 끊겨 멈췄어요. 복귀 인원을 확인하고 재개하세요.'
         : s.recovered
           ? '서버 복구 · 최대 5초 되돌림'
           : p
-            ? roles[p.role] + ' · ' + help[p.role]
+            ? roles[p.role] +
+              ' · ' +
+              (g.level >= 3
+                ? [
+                    '원료 세 개는 두 번에 나눠 운반하세요',
+                    '주문에 맞춰 금형 번호를 변경하세요',
+                    g.level === 4
+                      ? '로켓은 팩 두 개! 과열도 확인하세요'
+                      : '충전팩을 나르고 열을 식히세요',
+                    '자동차와 로켓은 포장 후 검수하세요',
+                  ][p.role]
+                : help[p.role])
             : '교사 관전') +
       '<br>' +
       s.up.map((n) => upgrades[n]).join(' / ')
@@ -1607,6 +1775,7 @@ function play(s) {
       g.hits +
       ' / ' +
       g.tries +
+      (g.level === 4 ? '<br>묶음 배송 ' + g.pairs + '회' : '') +
       '</div>',
   )
   if (p) {
@@ -1656,6 +1825,7 @@ function play(s) {
               n,
               'action(' + n + ')',
               n === mold && near.m !== mold ? 'needed' : '',
+              n > g.level,
             ),
           )
           .join('') +
@@ -1748,6 +1918,8 @@ function action(mold) {
   if (!active()) return
   let p = state.g.ps[state.b],
     id = p.job?.id || p.target
+  if (mold > state.g.level)
+    return toast(mold + '단계부터 쓸 수 있는 금형이에요')
   if (mold)
     id = Object.keys(spots).find(
       (k) =>
@@ -1868,8 +2040,13 @@ function frame(t) {
   }
   requestAnimationFrame(frame)
 }
+const locationVersion =
+  (document.currentScript?.src && new URL(document.currentScript.src).search) ||
+  '?v=1.1'
 Promise.all(
-  ['map.json', 'rules.json'].map((k) => fetch(k).then((r) => r.json())),
+  ['map.json', 'rules.json'].map((k) =>
+    fetch(k + locationVersion).then((r) => r.json()),
+  ),
 ).then(([m, r]) => {
   map = m
   rules = r
