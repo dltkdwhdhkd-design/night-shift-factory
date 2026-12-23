@@ -25,61 +25,58 @@ async function exchange() {
     },
   }
 }
-// Every delta refers to a complete image, never to another delta. A missed
-// QoS 0 message cannot corrupt the next position. The receiver never merges
-// arbitrary object paths from the network.
-function fields(m) {
-  const { left, nav, tracks, g, ...room } = m
-  const { t, lines, ps, ...game } = g
-  const xy = []
-  const players = ps.map(({ x, y, ...actor }) => {
-    xy.push(x, y)
-    return actor
-  })
-  return [[left, t, nav, xy, tracks], room, game, ...lines, ...players]
-}
-function compact(channel, m, n, now) {
-  if (m.phase !== 'work' || m.paused || m.resume || !m.g) {
-    if (m.phase) channel.anchor = null
-    return m
+// Each update is a complete, independently decodable state. Field order is
+// fixed for this protocol version. The mask distinguishes null from absent.
+const schemas = [
+  'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks',
+  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson',
+  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship',
+  'x y role h bot job dash auto target cd ret ping recall msg',
+].map((keys) => keys.split(' '))
+function packRow(obj, index) {
+  const keys = schemas[index]
+  const row = [0]
+  for (let i = 0; i < keys.length; i++) {
+    const v = obj[keys[i]]
+    if (v === undefined) continue
+    row[0] |= 1 << i
+    row.push(v)
   }
-  const base = channel.anchor
-  const values = fields(m)
-  const encoded = values.map((v) => JSON.stringify(v))
-  if (!base || now - base.at >= 1000) {
-    channel.anchor = { n, encoded, at: now }
-    return { frame: values }
-  }
-  const diff = values.map((v, i) => (encoded[i] === base.encoded[i] ? null : v))
-  return { ref: base.n, diff }
+  return row
 }
-function expand(channel, packet, n) {
-  if (!packet?.frame && !packet?.diff) return packet
-  if (packet.frame) {
-    if (!Array.isArray(packet.frame) || packet.frame.length !== 9) return
-    channel.anchor = { n, values: packet.frame }
-  } else if (
-    !channel.anchor ||
-    packet.ref !== channel.anchor.n ||
-    !Array.isArray(packet.diff) ||
-    packet.diff.length !== 9
-  )
-    return
-  const [moving, room, game, a, b, ...actors] = channel.anchor.values.map(
-    (v, i) => packet.diff?.[i] ?? v,
-  )
-  const [left, t, nav, xy, tracks] = moving
-  const ps = actors.map((actor, i) => ({
-    ...actor,
-    x: xy[i * 2],
-    y: xy[i * 2 + 1],
-  }))
+function unpackRow(row, index) {
+  if (!Array.isArray(row) || !Number.isSafeInteger(row[0]))
+    throw Error('invalid state')
+  const keys = schemas[index],
+    obj = {}
+  let j = 1
+  for (let i = 0; i < keys.length; i++)
+    if (row[0] & (1 << i)) obj[keys[i]] = row[j++]
+  if (j !== row.length) throw Error('invalid state length')
+  return obj
+}
+function compact(m) {
+  if (m.phase !== 'work' || m.paused || m.resume || !m.g) return m
   return {
-    ...room,
-    left,
-    nav,
-    ...(tracks ? { tracks } : {}),
-    g: { ...game, t, ps, lines: [a, b] },
+    state2: [
+      packRow(m, 0),
+      packRow(m.g, 1),
+      ...m.g.lines.map((l) => packRow(l, 2)),
+      ...m.g.ps.map((p) => packRow(p, 3)),
+    ],
+  }
+}
+function expand(packet) {
+  if (!packet?.state2) return packet
+  if (!Array.isArray(packet.state2) || packet.state2.length !== 8) return
+  const [room, game, a, b, ...ps] = packet.state2
+  return {
+    ...unpackRow(room, 0),
+    g: {
+      ...unpackRow(game, 1),
+      lines: [unpackRow(a, 2), unpackRow(b, 2)],
+      ps: ps.map((p) => unpackRow(p, 3)),
+    },
   }
 }
 
@@ -107,11 +104,12 @@ class RelayChannel {
     this.bus.channels.delete(this.id)
     this.events.close?.()
   }
-  send(msg) {
+  send(msg, urgent = false) {
     if (!this.open) return
     const topic = this.bus.teacher ? this.down : this.up
     const final = !!(msg.closed || msg.replaced)
     const reliable =
+      urgent ||
       final ||
       !!(msg.auth || msg.error || msg.choices) ||
       [
@@ -127,9 +125,8 @@ class RelayChannel {
     const n = ++this.sent
     // Opt in on the seat request, so old and new Pages builds interoperate.
     if (!this.bus.teacher && (msg.op === 'join' || msg.op === 'restore'))
-      msg = { ...msg, compact: 1 }
-    if (this.bus.teacher && this.compact)
-      msg = compact(this, msg, n, Date.now())
+      msg = { ...msg, compact: 2 }
+    if (this.bus.teacher && this.compact) msg = compact(msg)
     const data = utf8.encode(JSON.stringify([n, msg]))
     this.out = this.out
       .then(async () => {
@@ -170,8 +167,8 @@ class RelayChannel {
         if (!this.open || !Number.isSafeInteger(n) || n <= this.received) return
         this.received = n
         if (this.bus.teacher && (msg?.op === 'join' || msg?.op === 'restore'))
-          this.compact = msg.compact === 1
-        const decoded = this.bus.teacher ? msg : expand(this, msg, n)
+          this.compact = msg.compact === 2
+        const decoded = this.bus.teacher ? msg : expand(msg)
         if (decoded) this.events.data?.(decoded)
       })
       .catch(() => {}) // Ignore forged or malformed public broker traffic.

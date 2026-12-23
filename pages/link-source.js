@@ -574,7 +574,8 @@ return class FactoryLink {
           client.lastSnapshot = snapshot
           client.sentAt = t
         } else client.lastSnapshot = null
-        conn.send(m)
+        if (conn.relay) conn.send(m, !!changed && m.phase === 'work')
+        else conn.send(m)
       }
     }
     if (partial) return

@@ -58,6 +58,39 @@ with sync_playwright() as w:
 
     source = Path(__file__).parent
     listen = players[0]
+    cid = listen.evaluate("ws.channel.id")
+    h.evaluate(
+        """id=>{
+        const connection = [...ws.links.keys()].find(c=>c.id===id)
+        const trace=window.outgoing=[]
+        const send=connection.send.bind(connection)
+        connection.send=m=>{
+            send(m)
+            if(m.phase==='work')trace.push([connection.sent,Date.now(),m.g.t,0])
+        }
+        const publish=connection.bus.publish.bind(connection.bus)
+        connection.bus.publish=(topic,...args)=>{
+          if(topic===connection.down){
+            const row=trace.find(v=>!v[3])
+            if(row)row[3]=Date.now()
+          }
+          return publish(topic,...args)
+        }
+    }""",
+        cid,
+    )
+    listen.evaluate("""()=>{
+        const trace=window.incoming=[]
+        const c=ws.channel
+        const read=c.read.bind(c)
+        let packetAt
+        c.read=(...args)=>{packetAt=Date.now();return read(...args)}
+        const message=ws.onmessage
+        ws.onmessage=e=>{
+          message(e)
+          if(state?.g)trace.push([c.received,packetAt,Date.now(),state.g.t])
+        }
+    }""")
     listen.evaluate((source / "perf.js").read_text())
     listen.evaluate((source / "team.js").read_text())
     for i, p in enumerate(players[1:], 1):
@@ -81,7 +114,17 @@ with sync_playwright() as w:
         for p in players[1:]
     ]
     stats = listen.evaluate("measure()")
-    data = metrics(listen.evaluate("teamFrames"), commands)
+    frames = listen.evaluate("teamFrames")
+    data = metrics(frames, commands)
+    if os.getenv("TIMELINE"):
+        timeline = dict(
+            teacher=h.evaluate("outgoing"),
+            student=listen.evaluate("incoming"),
+            frames=[v[0] for v in frames],
+            commands=commands,
+            relay=listen.evaluate("ws.channel.bus.client.options.hostname"),
+        )
+        Path(os.environ["TIMELINE"]).write_text(json.dumps(timeline))
     print(
         json.dumps(
             dict(

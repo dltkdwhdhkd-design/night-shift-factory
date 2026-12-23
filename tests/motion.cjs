@@ -22,34 +22,31 @@ const data = () => ({
   nav: [0, 0, 0, null],
 })
 const clean = (m) => JSON.parse(JSON.stringify(m))
-const sender = {},
-  receiver = {}
-function wire(m, n, at) {
-  return clean(compact(sender, m, n, at))
+function wire(m) {
+  return clean(compact(m))
 }
 const s = data()
+// Use the wire player fields, not the internal simulation queues.
+for (const p of s.g.ps)
+  for (const k of ['i', 'dx', 'dy', 'fx', 'fy', 'idle', 'stats', 'ai', 'queue'])
+    delete p[k]
 const original = clean(s)
-const first = wire(s, 1, 0)
-assert.deepEqual(expand(receiver, first, 1), original)
+const first = wire(s)
+assert.deepEqual(expand(first), original)
 s.g.t++
 s.g.lines[1].stage = 1
 s.g.ps[2].h.push('P')
-wire(s, 2, 200) // lost packet
+wire(s) // discard the update
 s.g.t++
 s.g.ps[2].x += 0.2
-const changed = wire(s, 3, 400)
-assert.equal(changed.ref, 1)
-assert.deepEqual(expand(receiver, changed, 3), clean(s))
-assert.equal(expand({}, changed, 3), undefined)
+assert.deepEqual(expand(wire(s)), clean(s))
 s.g.ps[2].h = []
 s.g.lines[1].stage = 0
-assert.deepEqual(expand(receiver, wire(s, 4, 600), 4), clean(s))
-const refresh = wire(s, 5, 1100)
-assert.ok(refresh.frame)
-assert.deepEqual(expand({}, refresh, 5), clean(s))
-assert.deepEqual(expand(receiver, first, 1), original)
-assert.equal(wire({ ...s, paused: true }, 6, 1200).paused, true)
-assert.ok(wire(s, 7, 1400).frame)
+s.g.lines[0].hit = null
+s.g.ps[2].job = { id: 'GEN', left: 12, total: 30 }
+assert.deepEqual(expand(wire(s)), clean(s))
+assert.deepEqual(expand(first), original)
+assert.equal(wire({ ...s, paused: true }).paused, true)
 const motion = new Motion()
 const state = data()
 const untouched = clean(state)
@@ -107,10 +104,12 @@ for (const [index, dir] of [
   assert.ok((remote.sample(index, now + 270).x - x) * dir > 0.7)
 }
 assert.deepEqual(clean(team), orig)
-const receive = {}
-assert.deepEqual(expand(receive, wire(team, 8, 2600), 8), orig)
+for (const p of team.g.ps)
+  for (const k of ['i', 'dx', 'dy', 'fx', 'fy', 'idle', 'stats', 'ai', 'queue'])
+    delete p[k]
+assert.deepEqual(expand(wire(team)), clean(team))
 team.tracks[1] = [-1, 0]
-assert.deepEqual(expand(receive, wire(team, 9, 2700), 9), clean(team))
+assert.deepEqual(expand(wire(team)), clean(team))
 now += 260
 remote.update(team)
 assert.ok(remote.sample(1, now + 350).x < remote.sample(1, now).x)
