@@ -211,6 +211,15 @@ function open(g, l) {
     toy,
     nextToy: seq[(l.deckAt + 1) % seq.length],
     deckAt: l.deckAt + 1,
+    // A change of level never changes a cart already on the production line.
+    rail: g.level,
+    travel: Math.round(
+      R.assembly.ticks[g.level - 1] * (g.up.includes(4) ? 0.6 : 1),
+    ),
+    feed: 0,
+    cargo: '',
+    fitted: 0,
+    part: null,
     scan: toy.weight === 'heavy',
     secondPack: toy.id === 'K' && R.production.rocketPacks === 2,
     limit,
@@ -227,7 +236,7 @@ function open(g, l) {
 }
 const line = (g, id) => g.lines.find((l) => id.endsWith('_' + l.id))
 const ready = (l) =>
-  l.stage === 1 && !l.need.length && l.power && l.m === l.toy.mold
+  l.stage === 1 && !l.feed && !l.need.length && l.power && l.m === l.toy.mold
 const heat = (g, l) => l.toy.heat - (g.up.includes(3) ? 6 : 0)
 const busy = (g, id) => g.ps.some((p) => p.job?.id === id)
 function message(g, p, s) {
@@ -261,6 +270,11 @@ function reset(p) {
 function requiresScan(g, p) {
   return product(p) && g.lines.some((l) => l.id === p.h[0] && l.scan)
 }
+function assemblyTarget(g, l) {
+  return l?.stage === 3 && l.part && !g.events.power && !g.events['jam' + l.id]
+    ? 'FIT' + l.part + '_' + l.id
+    : null
+}
 function valid(g, p, id) {
   let l = line(g, id),
     h = p.h[0],
@@ -275,6 +289,7 @@ function valid(g, p, id) {
   if (id === 'GEN' || id === 'COOL')
     return empty && !g.events.power && (id === 'GEN' || (g.heat > 0 && !g.cool))
   if (!l?.stage) return false
+  if (id.startsWith('FIT')) return empty && assemblyTarget(g, l) === id
   if (id.startsWith('IN'))
     return l.stage === 1 && p.h.some((k) => l.need.includes(k))
   if (id.startsWith('POWER')) return l.stage === 1 && !l.power && h === 'PACK'
@@ -291,6 +306,7 @@ function valid(g, p, id) {
 function target(g, p) {
   let candidates = Object.keys(devices).filter(
     (id) =>
+      (!id.startsWith('FIT') || valid(g, p, id)) &&
       !(id === 'SCAN' && g.level < 3) &&
       !(g.level === 1 && id.endsWith('_B')) &&
       reach(p, id) &&
@@ -301,8 +317,15 @@ function target(g, p) {
       dx = x - p.x,
       dy = y - p.y,
       d = Math.hypot(dx, dy)
+    // On a diagonal approach the empty power socket can be just as
+    // close as the press. Prefer an actionable mould change when empty.
+    const setup =
+      id.startsWith('PRESS') &&
+      !p.h.length &&
+      line(g, id).stage === 1 &&
+      line(g, id).m !== line(g, id).toy.mold
     return (
-      (valid(g, p, id)
+      (valid(g, p, id) || setup
         ? id.startsWith('PRESS') && line(g, id).stage === 2
           ? 0
           : p.h.length && !raw.includes(id)
@@ -350,10 +373,22 @@ function use(g, p, id, uid, mold) {
     if (g.level === 1 && (id === 'C' || id === 'BOX_H'))
       reason = '로봇 주문이 열리면 사용할 수 있어요'
     else if (l && !l.stage) reason = '다음 주문 대기'
+    else if (id.startsWith('FIT'))
+      reason = h
+        ? '빈손으로 조립하세요'
+        : g.events.power
+          ? '차단기를 복구하세요'
+          : g.events['jam' + l.id]
+            ? '레일을 수리하세요'
+            : l.part
+              ? l.id + ' · ' + R.assembly.parts[l.part] + '부터 조립하세요'
+              : '조립 신호를 기다리세요'
+    else if (id.startsWith('PRESS') && l.feed)
+      reason = '원료가 레일로 이동 중이에요'
     else if (id === 'SCAN')
       reason = requiresScan(g, p)
         ? '검수대 사용 중'
-        : '포장한 자동차나 로켓을 가져오세요'
+        : '금형 3·4번 완제품을 가져오세요'
     else if (requiresScan(g, p)) reason = '먼저 오른쪽 아래 검수대에 들르세요'
     else if (product(p)) reason = '완제품은 오른쪽 트럭으로 옮기세요'
     else if (id === 'TRUCK') reason = '포장대에서 완제품을 먼저 가져오세요'
@@ -404,18 +439,31 @@ function use(g, p, id, uid, mold) {
     job(g, p, id, s[tech ? 0 : 1] - (g.up.includes(6) ? 0.6 : 0))
   } else if (raw.includes(id)) p.h.push(id)
   else if (id.startsWith('BOX')) p.h.push(id.at(-1))
-  else if (id === 'SCAN') job(g, p, id, R.production.scanSeconds)
+  else if (id.startsWith('FIT')) {
+    l.fitted++
+    const name = R.assembly.parts[l.part]
+    l.part = null
+    message(g, p, name + ' 장착! ' + l.fitted + '/' + l.toy.fit.length)
+    if (l.fitted === l.toy.fit.length)
+      log(g, l.id + ' ' + l.toy.label + ' 조립 완료')
+  } else if (id === 'SCAN') job(g, p, id, R.production.scanSeconds)
   else if (id === 'GEN') job(g, p, id, tech ? 1.5 : 2.4)
   else if (id === 'COOL') job(g, p, id, tech ? 1.6 : 2.6)
-  else if (id.startsWith('IN'))
+  else if (id.startsWith('IN')) {
+    let batch = ''
     p.h = p.h.filter((k) => {
       let j = l.need.indexOf(k)
       if (j < 0) return true
       l.need.splice(j, 1)
+      batch += k
       mark(p, 1)
       return false
     })
-  else if (id.startsWith('POWER')) {
+    if (l.rail >= 3) {
+      l.cargo = (l.feed ? l.cargo : '') + batch
+      l.feed = R.assembly.feedTicks[l.rail - 1]
+    }
+  } else if (id.startsWith('POWER')) {
     if (l.secondPack) {
       l.secondPack = false
       message(g, p, '로켓 충전 1/2 · 팩 하나 더!')
@@ -541,6 +589,9 @@ function close(g, l) {
     if (p.job?.id === 'PACK_' + l.id) p.job = null
   }
   l.ship = false
+  l.part = null
+  l.feed = 0
+  l.cargo = ''
   l.stage = 0
   l.next = g.t + 40
 }
@@ -579,6 +630,7 @@ function goal(g, p) {
   let risk = jobs.some((l) => pending + heat(g, l) >= 100)
   let cool = valid(g, p, 'COOL') && !busy(g, 'COOL')
   if (p.role === 1) {
+    for (const l of ls) if (assemblyTarget(g, l)) return assemblyTarget(g, l)
     for (let l of jobs) {
       if (l.m !== l.toy.mold) return 'PRESS_' + l.id
       if (ready(l) && !g.events.power && !g.lock && pending + heat(g, l) < 100)
@@ -590,7 +642,8 @@ function goal(g, p) {
     if (fixes.includes('FUSE')) return 'FUSE'
     if (cool && (g.lock || risk)) return 'COOL'
     for (let l of ls)
-      if (l.stage === 3 && fixes.includes('FIX_' + l.id)) return 'FIX_' + l.id
+      if ((l.stage === 3 || l.feed) && fixes.includes('FIX_' + l.id))
+        return 'FIX_' + l.id
     if (jobs.some((l) => !l.power) && valid(g, p, 'GEN') && !busy(g, 'GEN'))
       return 'GEN'
     if (fixes.length) return fixes[0]
@@ -614,6 +667,10 @@ function goal(g, p) {
     if (request) return request.id
     if (fixes.length) return fixes[0]
     if (!g.practice) {
+      for (const l of ls) {
+        const id = assemblyTarget(g, l)
+        if (id && !g.ps.some((q) => q !== p && q.auto?.id === id)) return id
+      }
       let l = jobs.find(
         (l) =>
           l.need.length &&
@@ -775,6 +832,7 @@ function hint(g, l) {
       : !l.power
         ? 'POWER_' + l.id
         : 'PRESS_' + l.id
+  if (assemblyTarget(g, l)) return assemblyTarget(g, l)
   if (l.stage === 6) return l.scan ? 'SCAN' : 'TRUCK'
   return 'PACK_' + l.id
 }
@@ -799,6 +857,8 @@ function step(g, live = true) {
   if (power && g.t % 20 === 0) g.heat = Math.max(0, g.heat - 1)
   for (let l of g.lines) {
     if (!power) continue
+    if (l.stage === 1 && l.feed && !g.events['jam' + l.id] && --l.feed === 0)
+      l.cargo = ''
     // Let a first-time operator read the prompt without missing the bonus.
     if (g.lesson && l.stage === 2 && l.hit === null && l.progress >= 40)
       continue
@@ -806,13 +866,21 @@ function step(g, live = true) {
       l.stage = 3
       l.progress = 0
       g.heat += heat(g, l)
-    } else if (
-      l.stage === 3 &&
-      !g.events['jam' + l.id] &&
-      ++l.progress === (g.up.includes(4) ? 24 : 40)
-    ) {
-      l.stage = 4
-      l.progress = 0
+    } else if (l.stage === 3 && !g.events['jam' + l.id] && !l.part) {
+      const travel = l.travel ?? (g.up.includes(4) ? 24 : 40)
+      const parts = l.toy.fit || ''
+      l.progress++
+      if (
+        l.fitted < parts.length &&
+        l.progress >= Math.ceil((travel * (l.fitted + 1)) / (parts.length + 1))
+      ) {
+        // Pause on each module until a free-handed player at the right
+        // station fits it. Repeated commands cannot skip the next stop.
+        l.part = parts[l.fitted]
+      } else if (l.progress >= travel) {
+        l.stage = 4
+        l.progress = 0
+      }
     }
   }
   if (!g.lesson && g.practice && g.t === 1500) g.heat = Math.max(g.heat, 85)

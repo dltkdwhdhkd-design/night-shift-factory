@@ -294,3 +294,89 @@ assert.equal(pairedDelivery(120, 0).pairs, 0)
 console.log(
   'PASS · 로켓 이중 충전, 검수 누락 차단, 검수 중 만료, 두 라인 12초 보너스',
 )
+
+// Each cart stops for exactly the prescribed parts, even with the speed upgrade.
+const assembly = require('./rules.json')
+const fits = { D: '', R: 'C', F: 'F', V: 'WM', T: 'MW', K: 'CFM', S: 'MFC' }
+assert.deepEqual(
+  Object.fromEntries(assembly.recipes.map((r) => [r.id, r.fit])),
+  fits,
+)
+for (const toy of assembly.recipes) {
+  for (const upgrades of [[], [4]]) {
+    g = E.create(3, upgrades, 0)
+    l = g.lines[0]
+    p = g.ps[1]
+    Object.assign(l, { toy, stage: 3, progress: 0 })
+    for (const [n, part] of Array.from(toy.fit).entries()) {
+      const id = 'FIT' + part + '_A'
+      const stop = Math.ceil((l.travel * (n + 1)) / (toy.fit.length + 1))
+      step(g, stop - l.progress)
+      assert.equal(l.part, part)
+      assert.equal(l.fitted, n)
+      p.x = E.devices[id][0]
+      p.y = 5.5
+      assert.equal(
+        E.valid(g, p, 'FIT' + (part === 'C' ? 'M' : 'C') + '_A'),
+        false,
+      )
+      p.h = ['G']
+      act(g, 1, id)
+      p.h = []
+      for (const event of ['power', 'jamA']) {
+        g.events[event] = g.t + 10
+        act(g, 1, id)
+        delete g.events[event]
+      }
+      assert.equal(l.fitted, n)
+      assert.equal(l.progress, stop)
+      assert.ok(E.valid(g, p, id))
+      // A double tap or simultaneous helper must not skip a station.
+      p.queue.push({ id, uid: l.uid })
+      act(g, 1, id)
+      assert.equal(l.fitted, n + 1)
+      assert.equal(l.part, null)
+    }
+    step(g, l.travel - l.progress)
+    assert.equal(l.stage, 4)
+    assert.equal(l.fitted, toy.fit.length)
+  }
+}
+g = E.create(2, [], 0)
+p = g.ps[1]
+Object.assign(p, { x: 9.5, y: 5.5, fx: 1, fy: 0 })
+assert.equal(E.target(g, p), 'PRESS_A')
+p = g.ps[0]
+l = g.lines[0]
+Object.assign(p, { x: 5.5, y: 5.5, h: ['P', 'G'] })
+act(g, 0, 'IN_A')
+p.h = ['G']
+act(g, 0, 'IN_A')
+Object.assign(l, { power: true, m: 3 })
+assert.equal(l.cargo, 'PGG')
+const initial = l.feed
+g.events.jamA = 100
+step(g, 4)
+assert.equal(l.feed, initial)
+delete g.events.jamA
+step(g, initial - 1)
+assert.equal(E.valid(g, g.ps[1], 'PRESS_A'), false)
+step(g, 1)
+assert.equal(l.cargo, '')
+assert.equal(E.valid(g, g.ps[1], 'PRESS_A'), true)
+console.log('PASS · 7종 조립 순서, 중복·정전·고장 차단, 원료 레일과 금형 선택')
+
+const delivered = new Set()
+for (const shift of [1, 2, 3]) {
+  g = E.create(shift, [], 0)
+  g.ps.forEach((p) => (p.bot = true))
+  for (let n = 0; n < 3600; n++) {
+    const cargo = g.lines.filter((l) => l.stage === 6).map((l) => [l, l.toy.id])
+    const ships = g.ships
+    E.step(g)
+    if (g.ships > ships)
+      for (const [l, id] of cargo) if (!l.stage) delivered.add(id)
+  }
+}
+assert.deepEqual(delivered, new Set(Object.keys(fits)))
+console.log('PASS · 세 근무에서 일곱 완구 모두 조립·출고')

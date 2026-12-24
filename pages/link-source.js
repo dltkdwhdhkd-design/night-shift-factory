@@ -11,8 +11,7 @@ const rtcOptions = {
   },
 }
 const savedRoom = 'ns-classroom-v1'
-const offline =
-  '입장 실패 · 교사가 최신 화면에서 새 방을 열었는지 확인하고 방 번호를 다시 입력하세요. 계속 안 되면 다른 네트워크를 사용해 보세요.'
+const pendingSeat = 'ns-pending-seat'
 const ID = () => crypto.randomUUID()
 const time = () => Date.now()
 // No HTML or quoted attributes belong to the game protocol. Treat remote hosts
@@ -39,11 +38,19 @@ return class FactoryLink {
   constructor() {
     this.readyState = 1
     this.links = new Map()
+    this.samples = new WeakMap()
     this.nextTick = 0
     this.loop = setInterval(() => this.pulse(), 50)
     this.count = 0
     this.serial = 0
     this.epoch = 0
+    this.online = () => {
+      if (this.recoverable) this.retryStudent()
+      else if (!this.teacher && this.joined && time() - this.lastRx > 1500)
+        this.lost?.()
+      else if (this.resumePending) this.resumePending()
+    }
+    window.addEventListener('online', this.online)
     this.pageExit = () => {
       this.backup()
       this.stop()
@@ -67,6 +74,10 @@ return class FactoryLink {
     clearTimeout(this.retry)
     clearTimeout(this.fallback)
     clearTimeout(this.cloudDelay)
+    clearTimeout(this.leaseRetry)
+    this.recoverable = this.resumePending = null
+    this.confirmed = false
+    this.sample = null
     clearTimeout(this.fetchResult)
     clearInterval(this.readyRetry)
     this.readyValue = this.desiredReady = undefined
@@ -105,6 +116,7 @@ return class FactoryLink {
   stop() {
     this.readyState = 3
     clearInterval(this.loop)
+    window.removeEventListener('online', this.online)
     window.removeEventListener('pagehide', this.pageExit)
     this.teardown()
   }
@@ -182,7 +194,29 @@ return class FactoryLink {
         return this.message({
           error: '방 번호를 확인하세요. 새 방은 여섯 자리입니다.',
         })
-      if (m.op === 'join') m.ticket = ID()
+      if (m.op === 'join') {
+        // Keep the request identity until the grant arrives. Even a second
+        // form submission or reload after a lost grant must reuse one seat.
+        m.ticket = ID()
+        try {
+          const old = JSON.parse(sessionStorage.getItem(pendingSeat) || 'null')
+          if (
+            old?.code === m.code &&
+            old.name === m.name &&
+            time() - old.at < 120000
+          )
+            m.ticket = old.ticket
+          sessionStorage.setItem(
+            pendingSeat,
+            JSON.stringify({
+              code: m.code,
+              name: m.name,
+              ticket: m.ticket,
+              at: time(),
+            }),
+          )
+        } catch {}
+      }
       if (this.channel?.open && this.code === m.code && m.op !== 'restore') {
         return this.requestSeat(m)
       }
@@ -329,6 +363,53 @@ return class FactoryLink {
     const link = this
     directory()
   }
+  // Report only from visible gameplay. Pauses, lobbies and hidden tabs
+  // must not count towards a phone's frame rate or its update gaps.
+  heartbeat(t) {
+    const msg = { op: 'alive' }
+    const s = this.sample
+    if (s && t - s.start >= 800 && !document.hidden) {
+      msg.fps = Math.round((1000 * s.frames) / (t - s.start))
+      msg.gap = Math.max(s.gap, t - s.last)
+      s.start = t
+      s.frames = s.gap = 0
+    }
+    this.channel.send(msg)
+  }
+  // Keep these observations on the teacher tab, outside saved game state.
+  quality() {
+    const live = new Map()
+    for (const [conn, client] of this.links) {
+      if (client.ws?.r && !client.waitSeat)
+        live.set(client.ws.key, [conn, client])
+    }
+    const rows = []
+    this.host?.r?.teams.forEach((team, i) =>
+      team.seats.forEach((seat, j) => {
+        if (!seat.name) return
+        const [conn, client] = live.get(seat.key) || []
+        const sample = this.samples.get(seat)
+        rows.push({
+          team: i + 1,
+          seat: j + 1,
+          name: seat.name,
+          route: !conn
+            ? '끊김'
+            : time() - client.last > 4500
+              ? '응답 대기'
+              : !conn.relay
+                ? '직접'
+                : conn.bus?.realtime
+                  ? '서울'
+                  : '보조',
+          fps: sample?.fps,
+          gap: sample?.gap,
+          returns: sample?.returns || 0,
+        })
+      }),
+    )
+    return rows
+  }
   accept(conn) {
     const client = { last: time(), rate: 0, window: time(), serial: 0 }
     this.links.set(conn, client)
@@ -352,7 +433,22 @@ return class FactoryLink {
       }
       if (++client.rate > 60) return drop()
       client.last = t
-      if (m.op === 'alive') return
+      if (m.op === 'alive') {
+        if (
+          client.ws?.r &&
+          client.sample &&
+          Number.isInteger(m.fps) &&
+          m.fps >= 0 &&
+          m.fps <= 240 &&
+          Number.isInteger(m.gap) &&
+          m.gap >= 0 &&
+          m.gap <= 60000
+        ) {
+          client.sample.fps = m.fps
+          client.sample.gap = Math.max(client.sample.gap || 0, m.gap)
+        }
+        return
+      }
       if (!client.ws) {
         if (
           !['lookup', 'join', 'restore'].includes(m.op) ||
@@ -364,6 +460,15 @@ return class FactoryLink {
         const seat = this.game.connect(m)
         if (seat.r) {
           client.ws = seat
+          const slot = seat.r.teams[seat.view].seats.find(
+            (s) => s.key === seat.key,
+          )
+          if (slot) {
+            const stats = this.samples.get(slot)
+            client.sample = stats || { returns: 0 }
+            if (stats) stats.returns++
+            this.samples.set(slot, client.sample)
+          }
           client.ticket = m.ticket
           // Avoid sending a newer position before the student receives
           // their reliable seat grant. Different MQTT QoS levels can race.
@@ -435,6 +540,12 @@ return class FactoryLink {
     }, 1600)
     this.channel.send(m)
   }
+  retryStudent() {
+    const request = this.recoverable
+    if (!request || this.joined || this.host) return
+    this.teardown()
+    this.connectStudent(request)
+  }
   connectStudent(m, attempt = 0) {
     const epoch = ++this.epoch
     const current = () => epoch === this.epoch
@@ -456,26 +567,32 @@ return class FactoryLink {
         ? { op: 'restore', key, code: m.code }
         : this.pending
       const resume = request.op === 'restore'
-      const next = joined ? 0 : attempt + 1
+      const next = this.confirmed ? 0 : attempt + 1
+      const tries = resume ? 4 : 3
       this.teardown()
-      if (next < (resume ? 4 : 2)) {
+      if (next < tries) {
         this.busy = true
         this.notify(
-          resume
-            ? '연결이 끊겨 기존 자리로 돌아가고 있어요…'
-            : '교사 응답을 기다리는 중입니다. 한 번 더 연결할게요.',
+          (resume ? '기존 자리로 복귀 중' : '다른 경로로 다시 연결 중') +
+            ' · ' +
+            (next + 1) +
+            '/' +
+            tries,
         )
+        // Spread classroom retries out when the access point comes back.
+        this.resumePending = () => {
+          clearTimeout(this.retry)
+          this.resumePending = null
+          this.connectStudent(request, next)
+        }
         this.retry = setTimeout(
-          () => this.connectStudent(request, next),
-          400 + next * 250 + Math.random() * 450,
+          this.resumePending,
+          250 + next * 270 + Math.random() * 500,
         )
-      } else
-        this.fail(
-          resume
-            ? '교사 응답이 없어요. 교사가 같은 방을 복구하면 자리 복귀를 눌러 주세요.'
-            : offline,
-          resume,
-        )
+      } else {
+        this.recoverable = request
+        this.message({ connectionTimeout: true, resume })
+      }
     }
     const seoul = useSeoul && m.code.length === 6
     if (seoul && typeof Peer !== 'undefined')
@@ -485,7 +602,7 @@ return class FactoryLink {
         })
         .catch(() => {})
     this.lost = lost
-    this.deadline = setTimeout(lost, attempt ? 11000 : 9000)
+    this.deadline = setTimeout(lost, attempt ? 12000 : 9500)
     // Probe with a read-only lookup first. A WebSocket open or public-key
     // response alone does not mean commands can reach the teacher.
     const probe = (conn) => {
@@ -508,6 +625,7 @@ return class FactoryLink {
           if (!Array.isArray(msg.choices)) return
           this.channel = conn
           clearTimeout(this.cloudDelay)
+          clearTimeout(this.leaseRetry)
           clearTimeout(this.fallback)
           for (const bus of this.buses) if (bus !== conn.bus) bus.stop()
           if (conn.relay) this.peer?.destroy()
@@ -538,6 +656,9 @@ return class FactoryLink {
               sessionStorage.setItem('ns-seoul', JSON.stringify(this.lease))
             } catch {}
           }
+          try {
+            sessionStorage.removeItem(pendingSeat)
+          } catch {}
           this.studentKey = msg.auth
           this.joined = true
           if (conn.relay && seoul) {
@@ -548,6 +669,19 @@ return class FactoryLink {
         }
         if (msg.choices && this.pending.op !== 'lookup') return
         if (msg.phase) {
+          this.confirmed = true
+          if (
+            typeof document !== 'undefined' &&
+            !document.hidden &&
+            msg.phase === 'work' &&
+            !msg.paused &&
+            !msg.resume
+          ) {
+            const t = time()
+            const s = (this.sample ??= { start: t, last: t, frames: 0, gap: 0 })
+            s.gap = Math.max(s.gap, t - s.last)
+            s.last = t
+          } else this.sample = null
           this.readyValue =
             msg.phase === 'lobby' && msg.readySet
               ? msg.seats?.[msg.a]?.[msg.b]?.[2]
@@ -617,17 +751,34 @@ return class FactoryLink {
       }
       this.lease = { id, code: m.code }
       this.notify('서울 중계 서버로 교사에게 연결하고 있어요…')
-      this.cloudDelay = setTimeout(backup, 2200)
-      findClass(m.code, id)
-        .then((r) => {
-          if (!current() || this.channel) return
-          if (!r?.path) return backup()
-          this.roomID = r.id
-          this.buses.push(new SeoulBus([r.path], false, probe, null, id))
-        })
-        .catch(backup)
+      this.cloudDelay = setTimeout(backup, attempt ? 100 : 850)
+      // A previous classroom or tab can briefly hold all four leases.
+      // Recheck while MQTT and WebRTC are being probed, without requiring
+      // a new room, socket identity or a full timeout first.
+      const reserve = async (count) => {
+        if (!current() || this.channel) return
+        let r
+        try {
+          r = await findClass(m.code, id)
+        } catch {}
+        if (!current() || this.channel) return
+        if (r?.id) this.roomID = r.id
+        if (r?.path) {
+          try {
+            this.buses.push(new SeoulBus([r.path], false, probe, null, id))
+            return
+          } catch {}
+        }
+        backup()
+        if (count < 3)
+          this.leaseRetry = setTimeout(
+            () => reserve(count + 1),
+            850 * 2 ** count + Math.random() * 380,
+          )
+      }
+      reserve(0)
     }
-    this.fallback = setTimeout(relay, attempt ? 0 : seoul ? 850 : 550)
+    this.fallback = setTimeout(relay, attempt ? 0 : seoul ? 300 : 420)
     if (typeof Peer === 'undefined') return relay()
     try {
       const peer = (this.peer = new Peer('nsplayer-' + ID(), rtcOptions))
@@ -820,7 +971,7 @@ return class FactoryLink {
       if (this.count % 40 === 0) this.channel.send({ op: 'alive' })
     } else if (this.joined && this.channel?.open) {
       if (t - this.lastRx > 6200) this.lost()
-      else if (this.count % 30 === 0) this.channel.send({ op: 'alive' })
+      else if (this.count % 30 === 0) this.heartbeat(t)
     }
   }
 }

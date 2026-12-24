@@ -82,6 +82,7 @@ function connectionMessage(message, failed = false) {
   }
   const el = modal.querySelector('.error')
   if (!el) return
+  $('retrySeat')?.remove()
   clearTimeout(toastTimer)
   el.hidden = false
   el.classList.toggle('connecting', !failed)
@@ -419,13 +420,11 @@ function syncClock(m, continuous, now) {
   clockRate = 1 + Math.max(-0.18, Math.min(0.18, (g.t - clockTick) * 0.09))
 }
 function lineProgress(g, l, tick) {
-  if (g.events.power || (l.stage === 3 && g.events['jam' + l.id]))
+  if (g.events.power || l.part || (l.stage === 3 && g.events['jam' + l.id]))
     return l.progress
   const limit =
     l.stage === 3
-      ? state.up.includes(4)
-        ? 24
-        : 40
+      ? l.travel || (state.up.includes(4) ? 24 : 40)
       : g.lesson && l.hit === null
         ? 40
         : 80
@@ -465,7 +464,8 @@ function badge(id) {
       old = c
     icon.width = icon.height = 96
     c = icon.getContext('2d')
-    toy(id, 47, 50, 1.93)
+    if (id.startsWith('mod')) moduleIcon(id[3], 48, 48, 2.2)
+    else toy(id, 47, 50, 1.93)
     c = old
     document.documentElement.style.setProperty(
       '--badge-' + id,
@@ -537,24 +537,26 @@ function guide() {
         )
         .join('') +
       routeCard(state?.mode || 'full', state?.g?.level) +
-      '<p>① A에서 오리를 만드세요. ② B가 열리면 로봇은 전지와 완충 상자를 준비하세요. ③ 자동차와 로켓은 포장 후 오른쪽 아래 검수대를 거쳐 트럭으로 갑니다. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>' +
+      '<p>① A에서 오리를 만드세요. ② 로봇은 회로, 비행기는 날개를 조립하세요. ③ 자동차와 기관차는 부품 두 개를 순서대로 조립하세요. 금형 3·4번은 포장 후 검수가 필요해요. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>' +
       '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
 }
 function recipes() {
   return (
-    '<table><tr><th>금형</th><th>완구</th><th>원료</th><th>상자</th></tr>' +
+    '<p>가공 후 레일이 멈추면 빛나는 조립대를 누르세요. 빈손인 동료도 도와줄 수 있어요.</p><table class="recipe-book"><tr><th>금형</th><th>완구</th><th>원료 · 조립 순서</th><th>상자</th></tr>' +
     rules.recipes
       .map(
         (r) =>
           '<tr><td>' +
           r.mold +
           '</td><td>' +
+          badge(r.id) +
           r.label +
           '</td><td>판재 ' +
           (r.G ? '기어×' + r.G : '') +
-          (r.C ? ' 전지' : '') +
+          (r.C ? ' 전지' + (r.C > 1 ? '×' + r.C : '') : '') +
+          (r.fit ? '<br>' + assemblyStrip(r, 0, null) : '') +
           '</td><td>' +
           goods[r.box] +
           '</td></tr>',
@@ -696,6 +698,27 @@ function connect() {
   }
   ws.onmessage = (e) => {
     let m = JSON.parse(e.data)
+    if (m.connectionTimeout && ws.recoverable) {
+      if (m.resume) {
+        clearRoom(true)
+        show(
+          '자리 복귀',
+          '<p>같은 브라우저에서 원래 모둠으로 돌아갈 수 있어요. 교사 화면에서 방이 열려 있는지 확인하세요.</p>',
+        )
+      } else if (!modal.open) join()
+      connectionMessage(
+        '연결 시간이 초과됐어요. 네트워크가 돌아오면 자동으로 다시 연결합니다.',
+        true,
+      )
+      const retry = document.createElement('button')
+      retry.id = 'retrySeat'
+      retry.className = 'gold wide'
+      retry.textContent = m.resume ? '내 자리로 다시 연결' : '다시 입장하기'
+      retry.onclick = () => ws.retryStudent()
+      modal.append(retry)
+      retry.scrollIntoView({ block: 'nearest' })
+      return
+    }
     if (m.notice) return connectionMessage(m.notice)
     if (
       (m.auth || m.choices || m.phase) &&
@@ -930,6 +953,51 @@ function roomQR() {
       btn('초대 링크 복사', 'invite()', 'mint wide'),
   )
 }
+function qualityButton(s) {
+  return s.network && ws.quality ? btn('연결 점검', 'checkQuality()') : ''
+}
+function checkQuality() {
+  if (!state?.teacher || !ws.quality) return
+  show(
+    '학생 연결 점검',
+    '<div class="route-info" id="qualityCount"></div>' +
+      '<p>경기 중 최근 화면 속도와 게임 상태가 도착한 가장 긴 간격을 표시합니다. 30 FPS 미만이면 저사양 표시를 켜 보세요. 수신 간격이 길면 네트워크와 교사 화면을 확인하세요.</p>' +
+      '<div class="quality-scroll"><table id="quality"><thead><tr><th>모둠</th><th>별명</th><th>경로</th><th>FPS</th><th>최대 간격</th><th>재연결</th></tr></thead><tbody></tbody></table></div>' +
+      '<p>교사 탭을 새로고침하면 기록이 초기화됩니다. 재연결 중에는 마지막 측정값을 표시합니다.</p>',
+  )
+  const panel = $('quality')
+  function refresh() {
+    if (!modal.open || !panel.isConnected || !state?.teacher) return
+    const rows = ws.quality()
+    $('qualityCount').textContent =
+      '접속 ' +
+      state.network.online +
+      '명 · 측정 ' +
+      rows.filter((r) => r.fps != null).length +
+      '명 · 재연결 ' +
+      rows.reduce((t, r) => t + r.returns, 0) +
+      '회'
+    const body = panel.tBodies[0]
+    body.replaceChildren()
+    for (const r of rows) {
+      const tr = body.insertRow()
+      for (const value of [
+        r.team,
+        r.name,
+        r.route,
+        r.fps ?? '–',
+        r.gap == null ? '–' : r.gap + ' ms',
+        r.returns,
+      ])
+        tr.insertCell().textContent = value
+      if (['끊김', '응답 대기'].includes(r.route)) tr.cells[2].className = 'bad'
+      if (r.fps < 30) tr.cells[3].className = 'bad'
+      if (r.gap > 600) tr.cells[4].className = 'bad'
+    }
+    setTimeout(refresh, 1500)
+  }
+  refresh()
+}
 function routeInfo(s) {
   if (!s.teacher) {
     if (s.viaRelay === undefined) return ''
@@ -999,6 +1067,7 @@ function lobby(s) {
           ? btn('학생 입장 QR', 'roomQR()', 'gold show-qr')
           : '') +
         btn('초대 링크 복사', 'invite()', 'mint') +
+        qualityButton(s) +
         btn('− 모둠', "send('resize')") +
         btn('+ 모둠', "send('resize',{add:true})") +
         btn('좌석 관리', 'manage()') +
@@ -1203,6 +1272,7 @@ function result(s) {
       : '') +
     (s.teacher
       ? '<div class="row">' +
+        qualityButton(s) +
         btn('모둠 CSV', 'csv(false)') +
         btn('좌석 CSV', 'csv(true)') +
         btn('같은 자리로 재경기', "send('again')", 'gold') +
@@ -1348,6 +1418,23 @@ function powerLabel(l) {
   if (l.toy === 'K') return '팩 ' + (l.power ? 2 : l.secondPack ? 0 : 1) + '/2'
   return l.power ? '팩 ✓' : '팩 필요'
 }
+function assemblyStrip(recipe, done, part) {
+  return (
+    '<span class="assembly-strip">' +
+    [...recipe.fit]
+      .map(
+        (id, n) =>
+          '<span class="' +
+          (n < done ? 'fitted' : n === done && part ? 'fit-next' : '') +
+          '">' +
+          (n < done ? '✓' : badge('mod' + id)) +
+          rules.assembly.parts[id] +
+          '</span>',
+      )
+      .join('›') +
+    '</span>'
+  )
+}
 function order(g, l, i) {
   if (i === 1 && g.level === 1 && !l.stage)
     return btn(
@@ -1390,8 +1477,14 @@ function order(g, l, i) {
         : '검수대 → 트럭'
       : '트럭에 싣기',
   ][l.stage]
+  if (l.stage === 3 && r.fit && !g.events['jam' + l.id])
+    status = (l.part ? '조립 ' : '이송 ') + assemblyStrip(r, l.fitted, l.part)
   if (g.events.power && l.stage <= 3) status = '정전 · 차단기 복구 필요'
   else if (g.lock && l.stage === 1) status = '과열 · 냉각 필요'
+  else if (l.stage === 1 && l.feed && !l.need.length)
+    status = g.events['jam' + l.id]
+      ? '원료 레일 막힘'
+      : '원료 이송 중 · ' + powerLabel(l)
   else if (l.stage === 1 && !l.need.length && l.power && l.m === r.mold)
     status = '▶ 프레스 가동 가능'
   else if (l.stage === 4 && !l.box) status = goods[r.box] + ' 상자를 놓으세요'
@@ -1446,7 +1539,7 @@ function order(g, l, i) {
       status +
       deadline,
     state.teacher ? '' : 'askHelp(' + i + ')',
-    urgency,
+    urgency + (l.part ? ' awaiting-fit' : ''),
     state.teacher,
   )
 }
@@ -1546,6 +1639,23 @@ function task(g, p) {
       if (g.events[k] && !g.ps.some((v) => v.job?.id === k || v.auto === k))
         return tip(k, '기름을 청소하세요')
   }
+  const fitting = lines.find(
+    (l) => l.part && !g.events.power && !g.events['jam' + l.id],
+  )
+  const assemble = (l) =>
+    tip(
+      'FIT' + l.part + '_' + l.id,
+      l.id +
+        ' ' +
+        toys[l.toy] +
+        ' · ' +
+        rules.assembly.parts[l.part] +
+        ' 장착 ' +
+        (l.fitted + 1) +
+        '/' +
+        rules.recipes.find((r) => r.id === l.toy).fit.length,
+    )
+  if (fitting && p.role === 1) return assemble(fitting)
   const moldFor = (l) => rules.recipes.find((r) => r.id === l.toy).mold
   const changeMold = (l) =>
     tip(
@@ -1554,7 +1664,7 @@ function task(g, p) {
     )
   if (p.role === 1) {
     const ready = open.find(
-      (l) => !l.need.length && l.power && l.m === moldFor(l),
+      (l) => !l.feed && !l.need.length && l.power && l.m === moldFor(l),
     )
     if (ready && !g.lock && !g.events.power)
       return tip(
@@ -1587,11 +1697,17 @@ function task(g, p) {
         l.id + ' 주문 · ' + goods[needsBox(l)] + ' 상자를 가져오세요',
       )
   }
+  if (
+    fitting &&
+    !g.ps.some((q) => q.auto === 'FIT' + fitting.part + '_' + fitting.id)
+  )
+    return assemble(fitting)
   // Resolve a teammate's request to a task this empty-handed worker can do.
   for (const q of g.pings) {
     if (q.by === p.role || g.ps.some((v) => v.job?.id === q.id)) continue
     const l = lines.find((l) => q.id.endsWith('_' + l.id))
     let id = q.id
+    if (id.startsWith('FIT') && (!l?.part || id[3] !== l.part)) continue
     if (id.startsWith('IN_')) id = l?.stage === 1 && l.need[0]
     else if (id.startsWith('POWER_'))
       id = l?.stage === 1 && !l.power && !g.events.power && 'GEN'
@@ -1622,7 +1738,7 @@ function task(g, p) {
         ? '과열 해제 대기 중'
         : l.id +
             ' · ' +
-            (l.need.length ? '원료 투입' : '전원 연결') +
+            (l.need.length ? '원료 투입' : l.feed ? '원료 도착' : '전원 연결') +
             ' 후 가동하세요',
     )
   }
@@ -1634,7 +1750,10 @@ function task(g, p) {
   )
 }
 function advice(g, p) {
-  return (p.auto || p.job || p.recall <= 60 ? null : p.msg) || task(g, p).msg
+  const next = task(g, p)
+  if (next.id?.startsWith('FIT') && !p.auto)
+    return badge('mod' + next.id[3]) + next.msg
+  return (p.auto || p.job || p.recall <= 60 ? null : p.msg) || next.msg
 }
 function patch(id, html) {
   let root = $(id)
@@ -1746,7 +1865,8 @@ function play(s) {
                 s.network.online +
                 '명 · 중계 ' +
                 s.network.viaRelay +
-                '명</small>'
+                '명</small>' +
+                qualityButton(s)
               : '') +
             list
               .filter((v) => v.active)
@@ -1807,11 +1927,11 @@ function play(s) {
               (g.level >= 3
                 ? [
                     '원료 세 개는 두 번에 나눠 운반하세요',
-                    '주문에 맞춰 금형 번호를 변경하세요',
+                    '가공 후 빛나는 부품을 순서대로 누르세요',
                     g.level === 4
                       ? '로켓은 팩 두 개! 과열도 확인하세요'
                       : '충전팩을 나르고 열을 식히세요',
-                    '자동차와 로켓은 포장 후 검수하세요',
+                    '금형 3·4번은 포장 후 검수하세요',
                   ][p.role]
                 : help[p.role])
             : '교사 관전') +
@@ -2085,7 +2205,10 @@ function release() {
 }
 window.onblur = release
 document.onvisibilitychange = () => {
-  if (document.hidden) release()
+  if (document.hidden) {
+    if (ws?.sample) ws.sample = null
+    release()
+  }
 }
 let tabGuide = false
 window.onkeydown = (e) => {
@@ -2144,6 +2267,7 @@ function frame(t) {
       tick = displayTick(state.g, now)
     if (!state.teacher) paintPrecision(state.g, tick)
     draw(state.g, state.b, Math.min(1, (now - since) / blendMs), tick)
+    if (ws.sample) ws.sample.frames++
     if (!state.teacher && t - lastInspect >= 65) {
       inspect(state.g, state.g.ps[state.b])
       lastInspect = t

@@ -98,14 +98,14 @@
     {
       "x": 11,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITC_A",
+      "label": "회로"
     },
     {
       "x": 12,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITW_A",
+      "label": "바퀴"
     },
     {
       "x": 13,
@@ -116,14 +116,14 @@
     {
       "x": 14,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITM_A",
+      "label": "모터"
     },
     {
       "x": 15,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITF_A",
+      "label": "날개"
     },
     {
       "x": 16,
@@ -170,14 +170,14 @@
     {
       "x": 11,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITC_B",
+      "label": "회로"
     },
     {
       "x": 12,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITW_B",
+      "label": "바퀴"
     },
     {
       "x": 13,
@@ -188,14 +188,14 @@
     {
       "x": 14,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITM_B",
+      "label": "모터"
     },
     {
       "x": 15,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITF_B",
+      "label": "날개"
     },
     {
       "x": 16,

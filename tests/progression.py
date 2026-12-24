@@ -1,6 +1,7 @@
 """Local Pages build. Run each practice role by following the real action button."""
 
 import os
+
 from playwright.sync_api import sync_playwright
 
 url = os.environ.get("URL", "http://127.0.0.1:3172/")
@@ -48,8 +49,13 @@ with sync_playwright() as w:
         }""")
         print("role", role, result, flush=True)
         assert result["levels"] == [1, 2, 3, 4] and result["ships"] >= 4
-        assert set(result["shipped"]) == set("DRVK")
+        assert set(result["seen"]) == set("DRFVTKS")
+        assert set("DRFVTK") <= set(result["shipped"])
         if role == 1:
+            assert all(
+                any(key.startswith("FIT" + part) for key in result["actions"])
+                for part in "CWMF"
+            )
             assert set(result["presses"]) == {"A", "B"} and result["hits"] >= 2
         if role == 3:
             assert result["actions"].get("SCAN", 0) > 0

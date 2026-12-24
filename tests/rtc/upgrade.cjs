@@ -13,6 +13,7 @@ async function until(fn, ms = 12000) {
 const paths = Array.from({ length: 4 }, () => crypto.randomUUID()),
   id = crypto.randomUUID()
 const subscribers = new Set()
+const waiting = new Set()
 let assigned = 0,
   report,
   closed = false
@@ -79,6 +80,12 @@ Object.assign(global, {
       else report = m.p_report
       return Response.json({ id, paths })
     }
+    // All four lanes are occupied on the first lookup. The same clients
+    // should retry without waiting for a whole connection deadline.
+    if (m.p_client && !waiting.has(m.p_client)) {
+      waiting.add(m.p_client)
+      return Response.json({ id, report })
+    }
     return Response.json({
       id,
       report,
@@ -114,6 +121,9 @@ async function test() {
     c.act('join', { a: 0, b, code: h.state.code, name: '테스트' + b }),
   )
   await until(() => players.every((c) => c.joined))
+  assert.equal(waiting.size, 4)
+  assert.equal(assigned, 4)
+  console.log('PASS · reclaimed four busy relay lanes with original leases')
   const keys = players.map((c) => c.key)
   players.forEach((c) => c.act('ready'))
   await until(
@@ -162,7 +172,18 @@ async function test() {
       players.every((c) => c.state.g.t >= tick && c.state.g.level === level),
     )
     for (const c of players) {
-      for (const key of ['uid', 'toy', 'scan', 'secondPack'])
+      for (const key of [
+        'uid',
+        'toy',
+        'scan',
+        'secondPack',
+        'feed',
+        'cargo',
+        'rail',
+        'travel',
+        'part',
+        'fitted',
+      ])
         assert.deepEqual(
           c.state.g.lines.map((l) => l[key]),
           h.state.g.lines.map((l) => l[key]),

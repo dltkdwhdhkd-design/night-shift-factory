@@ -88,7 +88,8 @@
       "box": "S",
       "weight": "light",
       "heat": 24,
-      "basePoints": 100
+      "basePoints": 100,
+      "fit": ""
     },
     {
       "id": "R",
@@ -100,7 +101,8 @@
       "box": "H",
       "weight": "light",
       "heat": 24,
-      "basePoints": 100
+      "basePoints": 100,
+      "fit": "C"
     },
     {
       "id": "V",
@@ -112,7 +114,8 @@
       "box": "S",
       "weight": "heavy",
       "heat": 34,
-      "basePoints": 135
+      "basePoints": 135,
+      "fit": "WM"
     },
     {
       "id": "K",
@@ -124,14 +127,54 @@
       "box": "H",
       "weight": "heavy",
       "heat": 34,
-      "basePoints": 135
+      "basePoints": 135,
+      "fit": "CFM"
+    },
+    {
+      "id": "F",
+      "label": "비행기",
+      "mold": 2,
+      "P": 1,
+      "G": 1,
+      "C": 0,
+      "box": "S",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 105,
+      "fit": "F"
+    },
+    {
+      "id": "T",
+      "label": "기관차",
+      "mold": 3,
+      "P": 1,
+      "G": 1,
+      "C": 1,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 32,
+      "basePoints": 145,
+      "fit": "MW"
+    },
+    {
+      "id": "S",
+      "label": "우주선",
+      "mold": 4,
+      "P": 1,
+      "G": 0,
+      "C": 2,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 165,
+      "fit": "MFC"
     }
   ],
   "shifts": [
     {
       "shift": 1,
-      "A": "DRDRRD",
-      "B": "RDRDDR",
+      "A": "FDRFRD",
+      "B": "RFDRFR",
       "lightSeconds": 50,
       "heavySeconds": 56,
       "events": [
@@ -151,8 +194,8 @@
     },
     {
       "shift": 2,
-      "A": "VDRVRD",
-      "B": "RVDVDR",
+      "A": "VTRDFV",
+      "B": "TFVRDV",
       "lightSeconds": 45,
       "heavySeconds": 51,
       "events": [
@@ -176,8 +219,8 @@
     },
     {
       "shift": 3,
-      "A": "KVDRVK",
-      "B": "VRKDKV",
+      "A": "KSTVFRK",
+      "B": "SVKRTFK",
       "lightSeconds": 40,
       "heavySeconds": 46,
       "events": [
@@ -361,22 +404,22 @@
         "deck": 1
       },
       {
-        "title": "두 줄 가동",
+        "title": "부품 조립",
         "toy": "R",
-        "detail": "B라인 개방 · 로봇은 전지와 완충 상자",
+        "detail": "로봇·비행기 · 빛나는 부품 1개 조립",
         "deck": 1
       },
       {
-        "title": "중량 주문",
+        "title": "굴곡 레일",
         "toy": "V",
-        "detail": "자동차는 원료 3개 · 포장 후 검수",
+        "detail": "자동차·기관차 · 순서대로 2개 조립 후 검수",
         "bDelay": 6,
         "deck": 2
       },
       {
-        "title": "특급 배송",
+        "title": "교차 특급",
         "toy": "K",
-        "detail": "로켓은 충전팩 2개 · 검수 후 출고",
+        "detail": "로켓·우주선 · 3개 조립과 묶음 배송",
         "bDelay": 3,
         "deck": 3
       }
@@ -433,11 +476,11 @@
         2
       ],
       [
-        55,
+        50,
         3
       ],
       [
-        85,
+        75,
         4
       ]
     ],
@@ -462,6 +505,26 @@
         "event": "oilE",
         "atSecond": 158
       }
+    ]
+  },
+  "assembly": {
+    "parts": {
+      "C": "회로",
+      "W": "바퀴",
+      "M": "모터",
+      "F": "날개"
+    },
+    "ticks": [
+      40,
+      52,
+      66,
+      84
+    ],
+    "feedTicks": [
+      0,
+      0,
+      22,
+      35
     ]
   }
 }
