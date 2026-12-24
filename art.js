@@ -16,7 +16,15 @@ const ink = '#181d41',
     A: 'A 제품',
     B: 'B 제품',
   },
-  toys = { D: '오리', R: '로봇', K: '로켓', V: '자동차' }
+  toys = {
+    D: '오리',
+    R: '로봇',
+    K: '로켓',
+    V: '자동차',
+    F: '비행기',
+    T: '기관차',
+    S: '우주선',
+  }
 let c
 function box(x, y, w, h, r, color, stroke = 0, edge = ink) {
   c.beginPath()
@@ -248,6 +256,50 @@ function toy(id, x, y, k = 1) {
         dot(j * 11, 10, 3, '#d7f2ff')
       }
       star(0, 4, 0.43)
+    } else if (id === 'F') {
+      // Biplane, paired wings, tail and striped propeller.
+      local(
+        0,
+        0,
+        1,
+        () => {
+          shape('M-14 0L-20 -10H-13L-6 -2L-5 3H-17Z', '#fa5e60', 2)
+          shape('M-6 2L-11 -16Q-5 -20 1 -16L10 1Z', '#f6a738', 2.3)
+          box(-15, -5, 32, 12, 6, grad(-5, 12, '#fff788', '#ff972e'), 2.4)
+          shape('M-5 -4Q-5 -14 4 -11L9 -4Z', '#aaf7ff', 2)
+          shape('M-5 2H9L-2 17Q-6 20 -12 15Z', '#fff28a', 2.3)
+          shape('M-9 11L0 14L-3 17L-11 15Z', red)
+          oval(17, 0, 2.6, 12, '#e2ecff', 1.8)
+          dot(17, 0, 3.8, red, 1.8)
+          star(-9, 0, 0.36, red)
+        },
+        -0.24,
+      )
+    } else if (id === 'T') {
+      box(-20, 4, 40, 9, 3, '#fb6551', 2.1)
+      box(-17, -14, 16, 21, 3, '#5ed8c3', 2.2)
+      box(-20, -17, 22, 6, 2, '#ffb749', 2.2)
+      box(-13, -10, 8, 9, 2, '#244269', 1.8)
+      box(7, -15, 8, 12, 2, ink)
+      box(4, -16, 14, 5, 2, '#fe725b', 2)
+      box(-2, -6, 20, 13, 5, '#1dbbad', 2.4)
+      box(12, -6, 5, 13, 2, gold, 1.6)
+      dot(18, 0, 3.5, '#fff9b0', 1.7)
+      for (const j of [-12, 1, 13]) {
+        dot(j, 11, 6, ink)
+        dot(j, 11, 3.3, gold)
+      }
+      shape('M-12 11L2 11', null, 2, '#fff2ce')
+    } else if (id === 'S') {
+      for (const x of [-9, 9])
+        shape('M' + (x - 4) + ' 7l4 12l4 -12Z', '#66f6ff', 1.6)
+      oval(0, 6, 16, 8, '#8f64e7', 2)
+      dot(0, -4, 13, '#63eff5', 2.4)
+      oval(-4, -10, 5, 2.5, '#e2ffff')
+      oval(0, -2, 8, 6, '#53d284', 1.8)
+      for (const x of [-3, 3]) dot(x, -3, 1.6, ink)
+      oval(0, 4, 21, 6.6, grad(-3, 13, '#fcb5ff', '#9560ff'), 2.5)
+      for (const x of [-14, -5, 5, 14]) dot(x, 4, 2.5, gold, 1)
     } else {
       local(
         0,
@@ -580,6 +632,279 @@ function fan(x, y, k, angle) {
     dot(0, 0, 5, '#ebfbff', 2)
   })
 }
+// The production tracks are above the painted floor. Workers can pass
+// underneath. Stops and elapsed travel both use this same distance map.
+const moduleColors = { C: '#45f6c2', W: '#ffd555', M: '#ff8561', F: '#9bceff' }
+function moduleIcon(id, x, y, scale = 1) {
+  local(x, y, scale, () => {
+    if (id === 'W') {
+      dot(0, 0, 16, '#334067', 2.5)
+      dot(0, 0, 11, '#a9bada', 2)
+      for (let i = 0; i < 6; i++)
+        local(0, 0, 1, () => box(-1.7, -10, 3.4, 9, 1, ink), (i * Math.PI) / 3)
+      dot(0, 0, 5, gold, 2)
+    } else if (id === 'C') {
+      for (let i = 0; i < 4; i++)
+        local(
+          0,
+          0,
+          1,
+          () => {
+            for (let j = -8; j <= 8; j += 8)
+              box(j - 2, -17, 4, 8, 1, '#fff386', 1.7)
+          },
+          (i * Math.PI) / 2,
+        )
+      box(-12, -12, 24, 24, 4, '#22b88d', 2.3)
+      box(-7, -7, 14, 14, 3, ink)
+      bolt(0, 0, 0.54)
+    } else if (id === 'M') {
+      box(-18, -4, 35, 8, 1, '#dce4fa', 2.3)
+      box(-11, -12, 23, 24, 5, '#ff7356', 2.3)
+      box(-9, -10, 6, 20, 2, '#ffca51', 1.5)
+      for (const j of [-5, 0, 5]) box(1, j - 1, 8, 2.4, 1, ink)
+    } else {
+      shape('M-17 -12L-1 -4L17 -12L11 3L0 9L-12 3Z', '#68ccff', 2.4)
+      shape('M-13 -6L-5 -2L-3 3L-11 0ZM13 -6L5 -2L3 3L11 0Z', '#f8fbff')
+      box(-4, -9, 8, 23, 4, '#ed5264', 2)
+    }
+  })
+}
+const tracks = new Map()
+function rail(l, g, feed = false) {
+  const b = l.id === 'B',
+    lv = (l.stage && l.rail) || g.level,
+    key = l.id + lv + (feed ? 'in' : 'out')
+  if (tracks.has(key)) return tracks.get(key)
+  const y = b ? 456 : 216,
+    sign = b ? 1 : -1,
+    out = y + sign * 57,
+    inside = y - sign * 58
+  const bends =
+    lv === 1
+      ? []
+      : lv === 2
+        ? [
+            [548, out],
+            [736, out],
+          ]
+        : lv === 3
+          ? [
+              [535, out],
+              [648, out],
+              [648, inside],
+              [744, inside],
+            ]
+          : b
+            ? [
+                [540, 513],
+                [651, 513],
+                [651, 274],
+                [776, 274],
+                [820, 316],
+                [820, 394],
+              ]
+            : [
+                [537, 159],
+                [646, 159],
+                [646, 221],
+                [601, 295],
+                [601, 401],
+                [745, 401],
+                [745, 300],
+              ]
+  const intake =
+    lv === 3
+      ? [
+          [295, out],
+          [365, out],
+        ]
+      : [
+          [218, out],
+          [218, y + sign * 87],
+          [330, y + sign * 87],
+          [330, y - sign * 77],
+          [408, y - sign * 77],
+        ]
+  const nodes = feed
+    ? [[264, y], ...intake, [408, y]]
+    : [[504, y], ...bends, [792, y]]
+  const points = [],
+    path = new Path2D()
+  let length = 0
+  const add = ([x, y]) => {
+    const p = points.at(-1)
+    if (p) {
+      length += Math.hypot(x - p.x, y - p.y)
+      path.lineTo(x, y)
+    } else path.moveTo(x, y)
+    points.push({ x, y, length })
+  }
+  const inset = (a, b) => {
+    const k = Math.min(0.43, 24 / Math.hypot(b[0] - a[0], b[1] - a[1]))
+    return a.map((v, i) => v + (b[i] - v) * k)
+  }
+  add(nodes[0])
+  for (let j = 1; j < nodes.length - 1; j++) {
+    const n = nodes[j],
+      a = inset(n, nodes[j - 1]),
+      b = inset(n, nodes[j + 1])
+    add(a)
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8,
+        u = 1 - t
+      add(n.map((v, k) => a[k] * u * u + 2 * u * t * v + b[k] * t * t))
+    }
+  }
+  add(nodes.at(-1))
+  const at = (d) => {
+    let hi = points.length - 1,
+      lo = 0
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (points[mid].length < d) lo = mid
+      else hi = mid
+    }
+    const a = points[lo],
+      z = points[hi],
+      k = (d - a.length) / (z.length - a.length)
+    return [
+      a.x + (z.x - a.x) * k,
+      a.y + (z.y - a.y) * k,
+      Math.atan2(z.y - a.y, z.x - a.x),
+    ]
+  }
+  const data = {
+    path,
+    length,
+    at,
+    lv,
+    tint: feed ? '#ffdc68' : b ? '#cfbaff' : '#55ffda',
+    rim: feed ? '#d96b26' : b ? '#7642ed' : '#0a9586',
+  }
+  tracks.set(key, data)
+  return data
+}
+function mountRail(l, g, feed = false) {
+  const { path, length, at, lv, tint, rim } = rail(l, g, feed)
+  if (!feed && lv >= 3) mountRail(l, g, true)
+  if (lv === 1) return
+  c.save()
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  const stroke = (width, color) => {
+    c.lineWidth = width
+    c.strokeStyle = color
+    c.stroke(path)
+  }
+  c.translate(0, 6)
+  stroke(39, '#0a204568')
+  c.translate(0, -6)
+  stroke(40, ink)
+  stroke(35, rim)
+  stroke(30, tint)
+  stroke(25, '#172343')
+  c.lineCap = 'butt'
+  c.setLineDash([8, 5])
+  stroke(21, '#4a6896')
+  c.setLineDash([])
+  c.restore()
+  for (let n = 34; n < length - 22; n += 60) {
+    const [x, y, angle] = at(n)
+    local(
+      x,
+      y,
+      1,
+      () => {
+        for (const side of [-16, 16]) dot(0, side, 2.7, '#fff6a6', 1.4)
+      },
+      angle,
+    )
+  }
+}
+function railLights(l, g, time, running, tick, feed = false) {
+  const r = rail(l, g, feed)
+  if (!feed && r.lv >= 3) railLights(l, g, time, running, tick, true)
+  const moving = feed ? l.feed : l.stage === 3 && !l.part
+  // One stroke per track. Cache the 46 possible arrow phases.
+  const phase = running ? Math.floor((time * (moving ? 73 : 21)) % 46) : 0
+  r.arrows ??= []
+  let arrows = r.arrows[phase]
+  if (!arrows) {
+    arrows = r.arrows[phase] = new Path2D()
+    for (let n = phase; n < r.length - 20; n += 46) {
+      if (n < 23) continue
+      const [x, y, a] = r.at(n)
+      const dx = Math.cos(a),
+        dy = Math.sin(a)
+      arrows.moveTo(x - 4 * dx + 6 * dy, y - 4 * dy - 6 * dx)
+      arrows.lineTo(x + 3 * dx, y + 3 * dy)
+      arrows.lineTo(x - 4 * dx - 6 * dy, y - 4 * dy + 6 * dx)
+    }
+  }
+  c.strokeStyle = running ? r.tint : red
+  c.lineWidth = 4
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.stroke(arrows)
+  if (feed && l.feed) {
+    const ticks = rules.assembly.feedTicks[l.rail - 1]
+    const d =
+      r.length *
+      Math.min(
+        1,
+        Math.max(0, 1 - (l.feed - (running ? tick - g.t : 0)) / ticks),
+      )
+    for (let j = l.cargo.length - 1; j >= 0; j--) {
+      const [x, y] = r.at(Math.max(0, d - 28 * j))
+      dot(x, y, 16, ink, 1.8)
+      part(l.cargo[j], x, y, 0.6)
+    }
+  }
+}
+function cart(g, l, tick, time) {
+  const r = rail(l, g)
+  const duration = l.travel || (state.up.includes(4) ? 24 : 40)
+  let pct = lineProgress(g, l, tick) / duration
+  const recipe = rules.recipes.find((v) => v.id === l.toy)
+  if (recipe.fit?.length > l.fitted)
+    pct = Math.min(
+      pct,
+      Math.ceil((duration * (l.fitted + 1)) / (recipe.fit.length + 1)) /
+        duration,
+    )
+  const [x, y] = r.at(pct * r.length)
+  if (r.lv > 1) {
+    const color = l.part ? gold : r.tint
+    oval(x, y + 14, 25, 9, '#09163566')
+    box(x - 23, y - 18, 46, 38, 11, ink, 3, color)
+    box(x - 20, y - 16, 40, 32, 9, '#314574', 1)
+    if (l.part) {
+      const [sx, sy] = spots['FIT' + l.part + '_' + l.id]
+      const z = low ? 0 : 2 * Math.sin(time * 7)
+      box(
+        sx - 23 - z,
+        sy - 23 - z,
+        46 + 2 * z,
+        46 + 2 * z,
+        10,
+        'transparent',
+        4,
+        gold,
+      )
+      sparkle(sx + 16, sy - 17, 0.95)
+    }
+    for (let k = 0; k < recipe.fit.length; k++)
+      dot(
+        x + (k - (recipe.fit.length - 1) / 2) * 11,
+        y + 19,
+        4,
+        k < l.fitted ? mint : '#68779e',
+        1.5,
+      )
+  }
+  toy(l.toy, x, y, r.lv === 1 ? 1 : 0.89)
+}
 function machine(
   id,
   x,
@@ -595,7 +920,15 @@ function machine(
     ratio = work ? 1 - work.job.left / work.job.total : 0
   local(x, y, 1, () => {
     box(-22, -12, 51, 42, 9, '#13245852')
-    if (id === 'COOL') {
+    if (id.startsWith('FIT')) {
+      const part = id[3],
+        color = moduleColors[part]
+      box(-21, -22, 42, 46, 7, '#283862', 2.5)
+      box(-20, -23, 40, 40, 7, grad(-23, 40, '#5676a1', '#1e2c54'), 2.4)
+      box(-16, -20, 32, 4, 2, color)
+      moduleIcon(part, 0, 0, 0.86)
+      box(-12, 17, 24, 4, 2, l.part === part ? gold : color)
+    } else if (id === 'COOL') {
       box(-27, -24, 54, 50, 9, '#175485', 3)
       box(-26, -27, 52, 49, 8, grad(-27, 49, '#affbff', '#198bd1'), 2.7)
       for (let q of [-1, 1]) {
@@ -742,7 +1075,7 @@ function machine(
         5,
         l.stage === 2
           ? gold
-          : l.stage === 1 && !l.need.length && l.power
+          : l.stage === 1 && !l.feed && !l.need.length && l.power
             ? mint
             : '#516982',
         2,
@@ -956,18 +1289,35 @@ function factoryFloor(g, keys, tick) {
     g.nextLevel ? sec(g.nextLevel - g.t) : 0,
     Object.keys(g.events).join(','),
     ...g.lines.map((l) =>
-      [l.stage, l.m, l.need?.length, l.power, l.box, l.toy].join('/'),
+      [
+        l.stage,
+        l.rail,
+        l.part,
+        l.m,
+        l.need?.length,
+        l.power,
+        l.box,
+        l.toy,
+      ].join('/'),
     ),
     ...live,
   ].join('|')
   if (key !== factoryKey) {
-    if (!factoryLayer) {
+    if (!factoryLayer || factoryLayer.width !== c.canvas.width) {
       factoryLayer = document.createElement('canvas')
-      factoryLayer.width = 1152
-      factoryLayer.height = 672
+      factoryLayer.width = c.canvas.width
+      factoryLayer.height = c.canvas.height
     }
     const screen = c
     c = factoryLayer.getContext('2d')
+    c.setTransform(
+      factoryLayer.width / 1152,
+      0,
+      0,
+      factoryLayer.width / 1152,
+      0,
+      0,
+    )
     c.clearRect(0, 0, 1152, 672)
     c.drawImage(background, 0, 0)
     for (let k of ['oilW', 'oilE'])
@@ -983,7 +1333,13 @@ function factoryFloor(g, keys, tick) {
         )
         label('기름', x, y + 60, 19, 'white')
       }
+    if (g.level > 1) for (const l of g.lines) mountRail(l, g)
     for (let [id, [x, y]] of Object.entries(spots)) {
+      if (
+        id.startsWith('FIT') &&
+        (g.level < 2 || (g.level === 2 && 'WM'.includes(id[3])))
+      )
+        continue
       if (id.startsWith('oil') || id === 'COOL') continue
       if (g.level === 1 && id.endsWith('_B')) continue
       if (id === 'SCAN' && g.level < 3) {
@@ -1019,7 +1375,10 @@ function factoryFloor(g, keys, tick) {
         continue
       }
       if (!live.has(id)) machine(id, x, y, g, active, tick)
-      if (id.startsWith('PRESS')) {
+      if (id.startsWith('FIT')) {
+        const lit = l.part === id[3]
+        tag(machineNames[id], x, y + 40, lit ? gold : moduleColors[id[3]], 14)
+      } else if (id.startsWith('PRESS')) {
         tag('금형 ' + l.m, x + 23, y + 40, col, 15)
       } else if (
         id.startsWith('POWER') ||
@@ -1041,7 +1400,7 @@ function factoryFloor(g, keys, tick) {
     c = screen
     factoryKey = key
   }
-  c.drawImage(factoryLayer, 0, 0)
+  c.drawImage(factoryLayer, 0, 0, 1152, 672)
   for (const id of live) {
     const [x, y] = spots[id]
     machine(id, x, y, g, true, tick)
@@ -1083,8 +1442,31 @@ function workLabel(p) {
 }
 let motionTime = 0,
   lastSceneTime = 0
+let backingWidth = 1152
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width)
+      backingWidth =
+        24 *
+        Math.max(
+          16,
+          Math.min(
+            48,
+            Math.ceil((entry.contentRect.width * devicePixelRatio) / 24),
+          ),
+        )
+  }).observe(document.getElementById('factory'))
+}
 function draw(g, me, frac, tick = displayTick(g, performance.now())) {
-  c = document.getElementById('factory').getContext('2d')
+  const screen = document.getElementById('factory')
+  c = screen.getContext('2d')
+  const width = low ? Math.min(backingWidth, 768) : backingWidth
+  if (screen.width !== width) {
+    screen.width = width
+    screen.height = (width * 14) / 24
+    c.setTransform(width / 1152, 0, 0, width / 1152, 0, 0)
+    factoryKey = null
+  }
   const now = performance.now()
   if (!state.paused && !state.resume)
     motionTime += Math.min(100, now - lastSceneTime) / 1000
@@ -1118,7 +1500,9 @@ function draw(g, me, frac, tick = displayTick(g, performance.now())) {
     if (i && g.level === 1 && !g.lesson) continue
     let y = i ? 456 : 216
     const running = !g.events.power && !g.events['jam' + l.id]
-    for (let start of [292, 548]) {
+    const raised = rail(l, g).lv > 1
+    if (raised) railLights(l, g, time, running, tick)
+    for (let start of rail(l, g).lv >= 3 ? [] : raised ? [292] : [292, 548]) {
       const end = start === 292 ? 381 : 764
       c.save()
       c.beginPath()
@@ -1153,13 +1537,7 @@ function draw(g, me, frac, tick = displayTick(g, performance.now())) {
   for (let [i, l] of g.lines.entries())
     if (l.stage) {
       let y = i ? 456 : 216
-      if (l.stage === 3)
-        toy(
-          l.toy,
-          504 +
-            (283 * lineProgress(g, l, tick)) / (state.up.includes(4) ? 24 : 40),
-          y,
-        )
+      if (l.stage === 3) cart(g, l, tick, time)
       if (l.stage === 4 || l.stage === 5) {
         toy(l.toy, 792, y - 46 + Math.sin(time * 6) * 3, 1.13)
         sparkle(820, y - 45, 0.7 + Math.cos(time * 5) * 0.17)
@@ -1180,7 +1558,8 @@ function draw(g, me, frac, tick = displayTick(g, performance.now())) {
       }
       if (l.stage === 1) {
         tag(
-          l.need.map((k) => goods[k]).join(' ') || '투입 완료',
+          l.need.map((k) => goods[k]).join(' ') ||
+            (l.feed ? '이송 중' : '투입 완료'),
           264,
           y - 40,
           l.need.length ? 'white' : mint,
@@ -1194,8 +1573,9 @@ function draw(g, me, frac, tick = displayTick(g, performance.now())) {
       }
       if (l.stage < 4)
         tag(
-          (['D', 'V'].includes(l.toy) ? '일반' : '완충') +
-            (l.box ? ' ✓' : ' 필요'),
+          (rules.recipes.find((v) => v.id === l.toy).box === 'S'
+            ? '일반'
+            : '완충') + (l.box ? ' ✓' : ' 필요'),
           792,
           y - 40,
           l.box ? mint : gold,
@@ -1441,6 +1821,8 @@ function hitMachine(e) {
   for (const [k, [sx, sy]] of Object.entries(spots)) {
     if (
       k.startsWith('oil') ||
+      (k.startsWith('FIT') &&
+        (state.g.level < 2 || (state.g.level === 2 && 'WM'.includes(k[3])))) ||
       (k === 'SCAN' && state.g.level < 3) ||
       (k.endsWith('_B') && state.g.level === 1) ||
       (k.startsWith('FIX') && !state.g.events['jam' + k.at(-1)])
@@ -1471,6 +1853,10 @@ function hitMachine(e) {
   )
 }
 const descriptions = {
+  FITC: '회로를 기판에 연결',
+  FITW: '바퀴를 축에 장착',
+  FITM: '구동 모터 조립',
+  FITF: '좌우 날개 장착',
   COOL: '열 −40 · 재사용 6초',
   GEN: '설비용 팩 충전',
   FUSE: '정전 때 전력 복구',
@@ -1478,13 +1864,13 @@ const descriptions = {
   POWER: '충전팩 연결 · 로켓은 2개',
   PRESS: '1~4 금형 · Space 가동',
   PACK: '상자 배치 · 제품 포장',
-  SCAN: '자동차 · 로켓 출고 전 검수',
+  SCAN: '금형 3·4번은 출고 전 검수',
   TRUCK: '완제품을 들고 출고',
   FIX: '막힌 벨트 복구',
   BOX: '빈 상자 가져가기',
   P: '모든 완구에 사용',
-  G: '오리 · 자동차 · 로켓',
-  C: '로봇 · 로켓',
+  G: '오리 · 비행기 · 자동차 등',
+  C: '로봇 · 기관차 · 로켓 · 우주선',
 }
 function inspect(g, p) {
   let panel = document.getElementById('detail')

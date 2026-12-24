@@ -99,14 +99,14 @@ const E=(()=>{const map = {
     {
       "x": 11,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITC_A",
+      "label": "회로"
     },
     {
       "x": 12,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITW_A",
+      "label": "바퀴"
     },
     {
       "x": 13,
@@ -117,14 +117,14 @@ const E=(()=>{const map = {
     {
       "x": 14,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITM_A",
+      "label": "모터"
     },
     {
       "x": 15,
       "y": 4,
-      "id": "BELT_A",
-      "label": ""
+      "id": "FITF_A",
+      "label": "날개"
     },
     {
       "x": 16,
@@ -171,14 +171,14 @@ const E=(()=>{const map = {
     {
       "x": 11,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITC_B",
+      "label": "회로"
     },
     {
       "x": 12,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITW_B",
+      "label": "바퀴"
     },
     {
       "x": 13,
@@ -189,14 +189,14 @@ const E=(()=>{const map = {
     {
       "x": 14,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITM_B",
+      "label": "모터"
     },
     {
       "x": 15,
       "y": 9,
-      "id": "BELT_B",
-      "label": ""
+      "id": "FITF_B",
+      "label": "날개"
     },
     {
       "x": 16,
@@ -342,7 +342,8 @@ const E=(()=>{const map = {
       "box": "S",
       "weight": "light",
       "heat": 24,
-      "basePoints": 100
+      "basePoints": 100,
+      "fit": ""
     },
     {
       "id": "R",
@@ -354,7 +355,8 @@ const E=(()=>{const map = {
       "box": "H",
       "weight": "light",
       "heat": 24,
-      "basePoints": 100
+      "basePoints": 100,
+      "fit": "C"
     },
     {
       "id": "V",
@@ -366,7 +368,8 @@ const E=(()=>{const map = {
       "box": "S",
       "weight": "heavy",
       "heat": 34,
-      "basePoints": 135
+      "basePoints": 135,
+      "fit": "WM"
     },
     {
       "id": "K",
@@ -378,14 +381,54 @@ const E=(()=>{const map = {
       "box": "H",
       "weight": "heavy",
       "heat": 34,
-      "basePoints": 135
+      "basePoints": 135,
+      "fit": "CFM"
+    },
+    {
+      "id": "F",
+      "label": "비행기",
+      "mold": 2,
+      "P": 1,
+      "G": 1,
+      "C": 0,
+      "box": "S",
+      "weight": "light",
+      "heat": 24,
+      "basePoints": 105,
+      "fit": "F"
+    },
+    {
+      "id": "T",
+      "label": "기관차",
+      "mold": 3,
+      "P": 1,
+      "G": 1,
+      "C": 1,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 32,
+      "basePoints": 145,
+      "fit": "MW"
+    },
+    {
+      "id": "S",
+      "label": "우주선",
+      "mold": 4,
+      "P": 1,
+      "G": 0,
+      "C": 2,
+      "box": "H",
+      "weight": "heavy",
+      "heat": 34,
+      "basePoints": 165,
+      "fit": "MFC"
     }
   ],
   "shifts": [
     {
       "shift": 1,
-      "A": "DRDRRD",
-      "B": "RDRDDR",
+      "A": "FDRFRD",
+      "B": "RFDRFR",
       "lightSeconds": 50,
       "heavySeconds": 56,
       "events": [
@@ -405,8 +448,8 @@ const E=(()=>{const map = {
     },
     {
       "shift": 2,
-      "A": "VDRVRD",
-      "B": "RVDVDR",
+      "A": "VTRDFV",
+      "B": "TFVRDV",
       "lightSeconds": 45,
       "heavySeconds": 51,
       "events": [
@@ -430,8 +473,8 @@ const E=(()=>{const map = {
     },
     {
       "shift": 3,
-      "A": "KVDRVK",
-      "B": "VRKDKV",
+      "A": "KSTVFRK",
+      "B": "SVKRTFK",
       "lightSeconds": 40,
       "heavySeconds": 46,
       "events": [
@@ -615,22 +658,22 @@ const E=(()=>{const map = {
         "deck": 1
       },
       {
-        "title": "두 줄 가동",
+        "title": "부품 조립",
         "toy": "R",
-        "detail": "B라인 개방 · 로봇은 전지와 완충 상자",
+        "detail": "로봇·비행기 · 빛나는 부품 1개 조립",
         "deck": 1
       },
       {
-        "title": "중량 주문",
+        "title": "굴곡 레일",
         "toy": "V",
-        "detail": "자동차는 원료 3개 · 포장 후 검수",
+        "detail": "자동차·기관차 · 순서대로 2개 조립 후 검수",
         "bDelay": 6,
         "deck": 2
       },
       {
-        "title": "특급 배송",
+        "title": "교차 특급",
         "toy": "K",
-        "detail": "로켓은 충전팩 2개 · 검수 후 출고",
+        "detail": "로켓·우주선 · 3개 조립과 묶음 배송",
         "bDelay": 3,
         "deck": 3
       }
@@ -687,11 +730,11 @@ const E=(()=>{const map = {
         2
       ],
       [
-        55,
+        50,
         3
       ],
       [
-        85,
+        75,
         4
       ]
     ],
@@ -716,6 +759,26 @@ const E=(()=>{const map = {
         "event": "oilE",
         "atSecond": 158
       }
+    ]
+  },
+  "assembly": {
+    "parts": {
+      "C": "회로",
+      "W": "바퀴",
+      "M": "모터",
+      "F": "날개"
+    },
+    "ticks": [
+      40,
+      52,
+      66,
+      84
+    ],
+    "feedTicks": [
+      0,
+      0,
+      22,
+      35
     ]
   }
 }
@@ -931,6 +994,15 @@ function open(g, l) {
     toy,
     nextToy: seq[(l.deckAt + 1) % seq.length],
     deckAt: l.deckAt + 1,
+    // A change of level never changes a cart already on the production line.
+    rail: g.level,
+    travel: Math.round(
+      R.assembly.ticks[g.level - 1] * (g.up.includes(4) ? 0.6 : 1),
+    ),
+    feed: 0,
+    cargo: '',
+    fitted: 0,
+    part: null,
     scan: toy.weight === 'heavy',
     secondPack: toy.id === 'K' && R.production.rocketPacks === 2,
     limit,
@@ -947,7 +1019,7 @@ function open(g, l) {
 }
 const line = (g, id) => g.lines.find((l) => id.endsWith('_' + l.id))
 const ready = (l) =>
-  l.stage === 1 && !l.need.length && l.power && l.m === l.toy.mold
+  l.stage === 1 && !l.feed && !l.need.length && l.power && l.m === l.toy.mold
 const heat = (g, l) => l.toy.heat - (g.up.includes(3) ? 6 : 0)
 const busy = (g, id) => g.ps.some((p) => p.job?.id === id)
 function message(g, p, s) {
@@ -981,6 +1053,11 @@ function reset(p) {
 function requiresScan(g, p) {
   return product(p) && g.lines.some((l) => l.id === p.h[0] && l.scan)
 }
+function assemblyTarget(g, l) {
+  return l?.stage === 3 && l.part && !g.events.power && !g.events['jam' + l.id]
+    ? 'FIT' + l.part + '_' + l.id
+    : null
+}
 function valid(g, p, id) {
   let l = line(g, id),
     h = p.h[0],
@@ -995,6 +1072,7 @@ function valid(g, p, id) {
   if (id === 'GEN' || id === 'COOL')
     return empty && !g.events.power && (id === 'GEN' || (g.heat > 0 && !g.cool))
   if (!l?.stage) return false
+  if (id.startsWith('FIT')) return empty && assemblyTarget(g, l) === id
   if (id.startsWith('IN'))
     return l.stage === 1 && p.h.some((k) => l.need.includes(k))
   if (id.startsWith('POWER')) return l.stage === 1 && !l.power && h === 'PACK'
@@ -1011,6 +1089,7 @@ function valid(g, p, id) {
 function target(g, p) {
   let candidates = Object.keys(devices).filter(
     (id) =>
+      (!id.startsWith('FIT') || valid(g, p, id)) &&
       !(id === 'SCAN' && g.level < 3) &&
       !(g.level === 1 && id.endsWith('_B')) &&
       reach(p, id) &&
@@ -1021,8 +1100,15 @@ function target(g, p) {
       dx = x - p.x,
       dy = y - p.y,
       d = Math.hypot(dx, dy)
+    // On a diagonal approach the empty power socket can be just as
+    // close as the press. Prefer an actionable mould change when empty.
+    const setup =
+      id.startsWith('PRESS') &&
+      !p.h.length &&
+      line(g, id).stage === 1 &&
+      line(g, id).m !== line(g, id).toy.mold
     return (
-      (valid(g, p, id)
+      (valid(g, p, id) || setup
         ? id.startsWith('PRESS') && line(g, id).stage === 2
           ? 0
           : p.h.length && !raw.includes(id)
@@ -1070,10 +1156,22 @@ function use(g, p, id, uid, mold) {
     if (g.level === 1 && (id === 'C' || id === 'BOX_H'))
       reason = '로봇 주문이 열리면 사용할 수 있어요'
     else if (l && !l.stage) reason = '다음 주문 대기'
+    else if (id.startsWith('FIT'))
+      reason = h
+        ? '빈손으로 조립하세요'
+        : g.events.power
+          ? '차단기를 복구하세요'
+          : g.events['jam' + l.id]
+            ? '레일을 수리하세요'
+            : l.part
+              ? l.id + ' · ' + R.assembly.parts[l.part] + '부터 조립하세요'
+              : '조립 신호를 기다리세요'
+    else if (id.startsWith('PRESS') && l.feed)
+      reason = '원료가 레일로 이동 중이에요'
     else if (id === 'SCAN')
       reason = requiresScan(g, p)
         ? '검수대 사용 중'
-        : '포장한 자동차나 로켓을 가져오세요'
+        : '금형 3·4번 완제품을 가져오세요'
     else if (requiresScan(g, p)) reason = '먼저 오른쪽 아래 검수대에 들르세요'
     else if (product(p)) reason = '완제품은 오른쪽 트럭으로 옮기세요'
     else if (id === 'TRUCK') reason = '포장대에서 완제품을 먼저 가져오세요'
@@ -1124,18 +1222,31 @@ function use(g, p, id, uid, mold) {
     job(g, p, id, s[tech ? 0 : 1] - (g.up.includes(6) ? 0.6 : 0))
   } else if (raw.includes(id)) p.h.push(id)
   else if (id.startsWith('BOX')) p.h.push(id.at(-1))
-  else if (id === 'SCAN') job(g, p, id, R.production.scanSeconds)
+  else if (id.startsWith('FIT')) {
+    l.fitted++
+    const name = R.assembly.parts[l.part]
+    l.part = null
+    message(g, p, name + ' 장착! ' + l.fitted + '/' + l.toy.fit.length)
+    if (l.fitted === l.toy.fit.length)
+      log(g, l.id + ' ' + l.toy.label + ' 조립 완료')
+  } else if (id === 'SCAN') job(g, p, id, R.production.scanSeconds)
   else if (id === 'GEN') job(g, p, id, tech ? 1.5 : 2.4)
   else if (id === 'COOL') job(g, p, id, tech ? 1.6 : 2.6)
-  else if (id.startsWith('IN'))
+  else if (id.startsWith('IN')) {
+    let batch = ''
     p.h = p.h.filter((k) => {
       let j = l.need.indexOf(k)
       if (j < 0) return true
       l.need.splice(j, 1)
+      batch += k
       mark(p, 1)
       return false
     })
-  else if (id.startsWith('POWER')) {
+    if (l.rail >= 3) {
+      l.cargo = (l.feed ? l.cargo : '') + batch
+      l.feed = R.assembly.feedTicks[l.rail - 1]
+    }
+  } else if (id.startsWith('POWER')) {
     if (l.secondPack) {
       l.secondPack = false
       message(g, p, '로켓 충전 1/2 · 팩 하나 더!')
@@ -1261,6 +1372,9 @@ function close(g, l) {
     if (p.job?.id === 'PACK_' + l.id) p.job = null
   }
   l.ship = false
+  l.part = null
+  l.feed = 0
+  l.cargo = ''
   l.stage = 0
   l.next = g.t + 40
 }
@@ -1299,6 +1413,7 @@ function goal(g, p) {
   let risk = jobs.some((l) => pending + heat(g, l) >= 100)
   let cool = valid(g, p, 'COOL') && !busy(g, 'COOL')
   if (p.role === 1) {
+    for (const l of ls) if (assemblyTarget(g, l)) return assemblyTarget(g, l)
     for (let l of jobs) {
       if (l.m !== l.toy.mold) return 'PRESS_' + l.id
       if (ready(l) && !g.events.power && !g.lock && pending + heat(g, l) < 100)
@@ -1310,7 +1425,8 @@ function goal(g, p) {
     if (fixes.includes('FUSE')) return 'FUSE'
     if (cool && (g.lock || risk)) return 'COOL'
     for (let l of ls)
-      if (l.stage === 3 && fixes.includes('FIX_' + l.id)) return 'FIX_' + l.id
+      if ((l.stage === 3 || l.feed) && fixes.includes('FIX_' + l.id))
+        return 'FIX_' + l.id
     if (jobs.some((l) => !l.power) && valid(g, p, 'GEN') && !busy(g, 'GEN'))
       return 'GEN'
     if (fixes.length) return fixes[0]
@@ -1334,6 +1450,10 @@ function goal(g, p) {
     if (request) return request.id
     if (fixes.length) return fixes[0]
     if (!g.practice) {
+      for (const l of ls) {
+        const id = assemblyTarget(g, l)
+        if (id && !g.ps.some((q) => q !== p && q.auto?.id === id)) return id
+      }
       let l = jobs.find(
         (l) =>
           l.need.length &&
@@ -1495,6 +1615,7 @@ function hint(g, l) {
       : !l.power
         ? 'POWER_' + l.id
         : 'PRESS_' + l.id
+  if (assemblyTarget(g, l)) return assemblyTarget(g, l)
   if (l.stage === 6) return l.scan ? 'SCAN' : 'TRUCK'
   return 'PACK_' + l.id
 }
@@ -1519,6 +1640,8 @@ function step(g, live = true) {
   if (power && g.t % 20 === 0) g.heat = Math.max(0, g.heat - 1)
   for (let l of g.lines) {
     if (!power) continue
+    if (l.stage === 1 && l.feed && !g.events['jam' + l.id] && --l.feed === 0)
+      l.cargo = ''
     // Let a first-time operator read the prompt without missing the bonus.
     if (g.lesson && l.stage === 2 && l.hit === null && l.progress >= 40)
       continue
@@ -1526,13 +1649,21 @@ function step(g, live = true) {
       l.stage = 3
       l.progress = 0
       g.heat += heat(g, l)
-    } else if (
-      l.stage === 3 &&
-      !g.events['jam' + l.id] &&
-      ++l.progress === (g.up.includes(4) ? 24 : 40)
-    ) {
-      l.stage = 4
-      l.progress = 0
+    } else if (l.stage === 3 && !g.events['jam' + l.id] && !l.part) {
+      const travel = l.travel ?? (g.up.includes(4) ? 24 : 40)
+      const parts = l.toy.fit || ''
+      l.progress++
+      if (
+        l.fitted < parts.length &&
+        l.progress >= Math.ceil((travel * (l.fitted + 1)) / (parts.length + 1))
+      ) {
+        // Pause on each module until a free-handed player at the right
+        // station fits it. Repeated commands cannot skip the next stop.
+        l.part = parts[l.fitted]
+      } else if (l.progress >= travel) {
+        l.stage = 4
+        l.progress = 0
+      }
     }
   }
   if (!g.lesson && g.practice && g.t === 1500) g.heat = Math.max(g.heat, 85)
@@ -2580,7 +2711,7 @@ async function exchange() {
 const schemas = [
   'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks',
   'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson level levelAt nextLevel quick pairs duo',
-  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship scan secondPack deckAt',
+  'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship scan secondPack deckAt rail travel fitted part feed cargo',
   'x y role h bot job dash auto target cd ret ping recall msg',
 ].map((keys) => keys.split(' '))
 function packRow(obj, index) {
@@ -3375,8 +3506,7 @@ const rtcOptions = {
   },
 }
 const savedRoom = 'ns-classroom-v1'
-const offline =
-  '입장 실패 · 교사가 최신 화면에서 새 방을 열었는지 확인하고 방 번호를 다시 입력하세요. 계속 안 되면 다른 네트워크를 사용해 보세요.'
+const pendingSeat = 'ns-pending-seat'
 const ID = () => crypto.randomUUID()
 const time = () => Date.now()
 // No HTML or quoted attributes belong to the game protocol. Treat remote hosts
@@ -3403,11 +3533,19 @@ return class FactoryLink {
   constructor() {
     this.readyState = 1
     this.links = new Map()
+    this.samples = new WeakMap()
     this.nextTick = 0
     this.loop = setInterval(() => this.pulse(), 50)
     this.count = 0
     this.serial = 0
     this.epoch = 0
+    this.online = () => {
+      if (this.recoverable) this.retryStudent()
+      else if (!this.teacher && this.joined && time() - this.lastRx > 1500)
+        this.lost?.()
+      else if (this.resumePending) this.resumePending()
+    }
+    window.addEventListener('online', this.online)
     this.pageExit = () => {
       this.backup()
       this.stop()
@@ -3431,6 +3569,10 @@ return class FactoryLink {
     clearTimeout(this.retry)
     clearTimeout(this.fallback)
     clearTimeout(this.cloudDelay)
+    clearTimeout(this.leaseRetry)
+    this.recoverable = this.resumePending = null
+    this.confirmed = false
+    this.sample = null
     clearTimeout(this.fetchResult)
     clearInterval(this.readyRetry)
     this.readyValue = this.desiredReady = undefined
@@ -3469,6 +3611,7 @@ return class FactoryLink {
   stop() {
     this.readyState = 3
     clearInterval(this.loop)
+    window.removeEventListener('online', this.online)
     window.removeEventListener('pagehide', this.pageExit)
     this.teardown()
   }
@@ -3546,7 +3689,29 @@ return class FactoryLink {
         return this.message({
           error: '방 번호를 확인하세요. 새 방은 여섯 자리입니다.',
         })
-      if (m.op === 'join') m.ticket = ID()
+      if (m.op === 'join') {
+        // Keep the request identity until the grant arrives. Even a second
+        // form submission or reload after a lost grant must reuse one seat.
+        m.ticket = ID()
+        try {
+          const old = JSON.parse(sessionStorage.getItem(pendingSeat) || 'null')
+          if (
+            old?.code === m.code &&
+            old.name === m.name &&
+            time() - old.at < 120000
+          )
+            m.ticket = old.ticket
+          sessionStorage.setItem(
+            pendingSeat,
+            JSON.stringify({
+              code: m.code,
+              name: m.name,
+              ticket: m.ticket,
+              at: time(),
+            }),
+          )
+        } catch {}
+      }
       if (this.channel?.open && this.code === m.code && m.op !== 'restore') {
         return this.requestSeat(m)
       }
@@ -3693,6 +3858,53 @@ return class FactoryLink {
     const link = this
     directory()
   }
+  // Report only from visible gameplay. Pauses, lobbies and hidden tabs
+  // must not count towards a phone's frame rate or its update gaps.
+  heartbeat(t) {
+    const msg = { op: 'alive' }
+    const s = this.sample
+    if (s && t - s.start >= 800 && !document.hidden) {
+      msg.fps = Math.round((1000 * s.frames) / (t - s.start))
+      msg.gap = Math.max(s.gap, t - s.last)
+      s.start = t
+      s.frames = s.gap = 0
+    }
+    this.channel.send(msg)
+  }
+  // Keep these observations on the teacher tab, outside saved game state.
+  quality() {
+    const live = new Map()
+    for (const [conn, client] of this.links) {
+      if (client.ws?.r && !client.waitSeat)
+        live.set(client.ws.key, [conn, client])
+    }
+    const rows = []
+    this.host?.r?.teams.forEach((team, i) =>
+      team.seats.forEach((seat, j) => {
+        if (!seat.name) return
+        const [conn, client] = live.get(seat.key) || []
+        const sample = this.samples.get(seat)
+        rows.push({
+          team: i + 1,
+          seat: j + 1,
+          name: seat.name,
+          route: !conn
+            ? '끊김'
+            : time() - client.last > 4500
+              ? '응답 대기'
+              : !conn.relay
+                ? '직접'
+                : conn.bus?.realtime
+                  ? '서울'
+                  : '보조',
+          fps: sample?.fps,
+          gap: sample?.gap,
+          returns: sample?.returns || 0,
+        })
+      }),
+    )
+    return rows
+  }
   accept(conn) {
     const client = { last: time(), rate: 0, window: time(), serial: 0 }
     this.links.set(conn, client)
@@ -3716,7 +3928,22 @@ return class FactoryLink {
       }
       if (++client.rate > 60) return drop()
       client.last = t
-      if (m.op === 'alive') return
+      if (m.op === 'alive') {
+        if (
+          client.ws?.r &&
+          client.sample &&
+          Number.isInteger(m.fps) &&
+          m.fps >= 0 &&
+          m.fps <= 240 &&
+          Number.isInteger(m.gap) &&
+          m.gap >= 0 &&
+          m.gap <= 60000
+        ) {
+          client.sample.fps = m.fps
+          client.sample.gap = Math.max(client.sample.gap || 0, m.gap)
+        }
+        return
+      }
       if (!client.ws) {
         if (
           !['lookup', 'join', 'restore'].includes(m.op) ||
@@ -3728,6 +3955,15 @@ return class FactoryLink {
         const seat = this.game.connect(m)
         if (seat.r) {
           client.ws = seat
+          const slot = seat.r.teams[seat.view].seats.find(
+            (s) => s.key === seat.key,
+          )
+          if (slot) {
+            const stats = this.samples.get(slot)
+            client.sample = stats || { returns: 0 }
+            if (stats) stats.returns++
+            this.samples.set(slot, client.sample)
+          }
           client.ticket = m.ticket
           // Avoid sending a newer position before the student receives
           // their reliable seat grant. Different MQTT QoS levels can race.
@@ -3799,6 +4035,12 @@ return class FactoryLink {
     }, 1600)
     this.channel.send(m)
   }
+  retryStudent() {
+    const request = this.recoverable
+    if (!request || this.joined || this.host) return
+    this.teardown()
+    this.connectStudent(request)
+  }
   connectStudent(m, attempt = 0) {
     const epoch = ++this.epoch
     const current = () => epoch === this.epoch
@@ -3820,26 +4062,32 @@ return class FactoryLink {
         ? { op: 'restore', key, code: m.code }
         : this.pending
       const resume = request.op === 'restore'
-      const next = joined ? 0 : attempt + 1
+      const next = this.confirmed ? 0 : attempt + 1
+      const tries = resume ? 4 : 3
       this.teardown()
-      if (next < (resume ? 4 : 2)) {
+      if (next < tries) {
         this.busy = true
         this.notify(
-          resume
-            ? '연결이 끊겨 기존 자리로 돌아가고 있어요…'
-            : '교사 응답을 기다리는 중입니다. 한 번 더 연결할게요.',
+          (resume ? '기존 자리로 복귀 중' : '다른 경로로 다시 연결 중') +
+            ' · ' +
+            (next + 1) +
+            '/' +
+            tries,
         )
+        // Spread classroom retries out when the access point comes back.
+        this.resumePending = () => {
+          clearTimeout(this.retry)
+          this.resumePending = null
+          this.connectStudent(request, next)
+        }
         this.retry = setTimeout(
-          () => this.connectStudent(request, next),
-          400 + next * 250 + Math.random() * 450,
+          this.resumePending,
+          250 + next * 270 + Math.random() * 500,
         )
-      } else
-        this.fail(
-          resume
-            ? '교사 응답이 없어요. 교사가 같은 방을 복구하면 자리 복귀를 눌러 주세요.'
-            : offline,
-          resume,
-        )
+      } else {
+        this.recoverable = request
+        this.message({ connectionTimeout: true, resume })
+      }
     }
     const seoul = useSeoul && m.code.length === 6
     if (seoul && typeof Peer !== 'undefined')
@@ -3849,7 +4097,7 @@ return class FactoryLink {
         })
         .catch(() => {})
     this.lost = lost
-    this.deadline = setTimeout(lost, attempt ? 11000 : 9000)
+    this.deadline = setTimeout(lost, attempt ? 12000 : 9500)
     // Probe with a read-only lookup first. A WebSocket open or public-key
     // response alone does not mean commands can reach the teacher.
     const probe = (conn) => {
@@ -3872,6 +4120,7 @@ return class FactoryLink {
           if (!Array.isArray(msg.choices)) return
           this.channel = conn
           clearTimeout(this.cloudDelay)
+          clearTimeout(this.leaseRetry)
           clearTimeout(this.fallback)
           for (const bus of this.buses) if (bus !== conn.bus) bus.stop()
           if (conn.relay) this.peer?.destroy()
@@ -3902,6 +4151,9 @@ return class FactoryLink {
               sessionStorage.setItem('ns-seoul', JSON.stringify(this.lease))
             } catch {}
           }
+          try {
+            sessionStorage.removeItem(pendingSeat)
+          } catch {}
           this.studentKey = msg.auth
           this.joined = true
           if (conn.relay && seoul) {
@@ -3912,6 +4164,19 @@ return class FactoryLink {
         }
         if (msg.choices && this.pending.op !== 'lookup') return
         if (msg.phase) {
+          this.confirmed = true
+          if (
+            typeof document !== 'undefined' &&
+            !document.hidden &&
+            msg.phase === 'work' &&
+            !msg.paused &&
+            !msg.resume
+          ) {
+            const t = time()
+            const s = (this.sample ??= { start: t, last: t, frames: 0, gap: 0 })
+            s.gap = Math.max(s.gap, t - s.last)
+            s.last = t
+          } else this.sample = null
           this.readyValue =
             msg.phase === 'lobby' && msg.readySet
               ? msg.seats?.[msg.a]?.[msg.b]?.[2]
@@ -3981,17 +4246,34 @@ return class FactoryLink {
       }
       this.lease = { id, code: m.code }
       this.notify('서울 중계 서버로 교사에게 연결하고 있어요…')
-      this.cloudDelay = setTimeout(backup, 2200)
-      findClass(m.code, id)
-        .then((r) => {
-          if (!current() || this.channel) return
-          if (!r?.path) return backup()
-          this.roomID = r.id
-          this.buses.push(new SeoulBus([r.path], false, probe, null, id))
-        })
-        .catch(backup)
+      this.cloudDelay = setTimeout(backup, attempt ? 100 : 850)
+      // A previous classroom or tab can briefly hold all four leases.
+      // Recheck while MQTT and WebRTC are being probed, without requiring
+      // a new room, socket identity or a full timeout first.
+      const reserve = async (count) => {
+        if (!current() || this.channel) return
+        let r
+        try {
+          r = await findClass(m.code, id)
+        } catch {}
+        if (!current() || this.channel) return
+        if (r?.id) this.roomID = r.id
+        if (r?.path) {
+          try {
+            this.buses.push(new SeoulBus([r.path], false, probe, null, id))
+            return
+          } catch {}
+        }
+        backup()
+        if (count < 3)
+          this.leaseRetry = setTimeout(
+            () => reserve(count + 1),
+            850 * 2 ** count + Math.random() * 380,
+          )
+      }
+      reserve(0)
     }
-    this.fallback = setTimeout(relay, attempt ? 0 : seoul ? 850 : 550)
+    this.fallback = setTimeout(relay, attempt ? 0 : seoul ? 300 : 420)
     if (typeof Peer === 'undefined') return relay()
     try {
       const peer = (this.peer = new Peer('nsplayer-' + ID(), rtcOptions))
@@ -4184,7 +4466,7 @@ return class FactoryLink {
       if (this.count % 40 === 0) this.channel.send({ op: 'alive' })
     } else if (this.joined && this.channel?.open) {
       if (t - this.lastRx > 6200) this.lost()
-      else if (this.count % 30 === 0) this.channel.send({ op: 'alive' })
+      else if (this.count % 30 === 0) this.heartbeat(t)
     }
   }
 }

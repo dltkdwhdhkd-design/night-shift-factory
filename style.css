@@ -2859,3 +2859,88 @@ dialog .error:not([hidden]) {
     font-size: 13px;
   }
 }
+
+/* Ordered parts on the job ticket, with the same silhouettes as the benches. */
+.assembly-strip,
+.assembly-strip > span {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 3px;
+  line-height: 1.15;
+}
+.assembly-strip > span {
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #102749;
+  color: #e2efff;
+}
+.assembly-strip .toy-badge,
+#bottom .tip .toy-badge {
+  display: inline-block;
+  width: 1.18em;
+  height: 1.18em;
+}
+.assembly-strip .fitted {
+  color: #83ecd2;
+  background: #105054;
+}
+.assembly-strip .fit-next {
+  color: #192347;
+  background: #ffe77d;
+}
+#orders .awaiting-fit {
+  box-shadow: inset 0 0 0 2px #ffda50;
+}
+.recipe-book td > .toy-badge {
+  display: block;
+  width: 36px;
+  height: 36px;
+  margin: auto;
+}
+.recipe-book td {
+  padding: 5px;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .assembly-strip,
+  .assembly-strip > span {
+    gap: 1px;
+  }
+  .assembly-strip > span {
+    padding: 1px 3px;
+  }
+  #orders .awaiting-fit .ask {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .recipe-book {
+    font-size: 13px;
+  }
+  .recipe-book td,
+  .recipe-book th {
+    padding: 3px;
+  }
+  .recipe-book .assembly-strip .toy-badge {
+    display: none;
+  }
+}
+.quality-scroll {
+  max-height: 48dvh;
+  overflow: auto;
+  border-radius: 10px;
+}
+#quality th {
+  position: sticky;
+  top: 0;
+  background: #254471;
+}
+#quality th,
+#quality td {
+  padding: 7px 4px;
+  font-variant-numeric: tabular-nums;
+}
+#quality tr:nth-child(even) td {
+  background: #1a345b;
+}
