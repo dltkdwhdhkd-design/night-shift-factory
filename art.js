@@ -1203,13 +1203,15 @@ function progressPanel(g) {
     if (j + 1 === g.level) star(x + 17, 563, 0.75, gold, 1.7)
   }
   box(516, 559, 331, 42, 8, ink, 1.5, '#56729c')
-  const next = g.nextLevel
-    ? sec(g.nextLevel - g.t) + '초 후 ' + (g.level + 1) + '단계'
-    : g.level === 4
-      ? g.practice
-        ? '묶음 ' + g.pairs + '회'
-        : '묶음 +' + rules.score.pairBonus + '점'
-      : '다음 근무 ' + (g.level + 1) + '단계'
+  const next = g.race
+    ? g.ships + ' / 19 출고'
+    : g.nextLevel
+      ? sec(g.nextLevel - g.t) + '초 후 ' + (g.level + 1) + '단계'
+      : g.level === 4
+        ? g.practice
+          ? '묶음 ' + g.pairs + '회'
+          : '묶음 +' + rules.score.pairBonus + '점'
+        : '다음 근무 ' + (g.level + 1) + '단계'
   label(g.level + '단계  ' + lv.title, 596, 580, 20, color)
   box(675, 565, 2, 30, 1, '#3c5174')
   label(next, 760, 580, 18, '#f6f8ff')
@@ -1228,7 +1230,15 @@ function gateB(g) {
   box(370, 426, 318, 59, 10, '#283659', 3)
   box(375, 431, 308, 49, 7, '#142242', 1, '#789bd6')
   toy('R', 411, 457, 0.95)
-  label('B라인 개방까지 ' + sec(g.nextLevel - g.t) + '초', 555, 457, 23, gold)
+  label(
+    g.race
+      ? '오리 3개 출고 시 개방'
+      : 'B라인 개방까지 ' + sec(g.nextLevel - g.t) + '초',
+    555,
+    457,
+    23,
+    gold,
+  )
 }
 function levelNotice(g) {
   if (g.lesson || !g.level) return
@@ -1249,7 +1259,9 @@ function levelNotice(g) {
     toy(lv.toy, -255, 2, 0.89)
     label(intro ? g.level + '단계' : '묶음 배송', -182, 1, 23)
     const text = intro
-      ? lv.detail
+      ? g.race
+        ? missionTitle(rules.race.stages[g.level - 1]) + ' 출고'
+        : lv.detail
       : (g.duo.id === 'A' ? 'B' : 'A') +
         '라인 ' +
         sec(g.duo.end - g.t) +
@@ -1286,6 +1298,7 @@ function factoryFloor(g, keys, tick) {
     g.level,
     g.lesson ? 1 : 0,
     g.pairs,
+    g.race ? g.ships : 0,
     g.nextLevel ? sec(g.nextLevel - g.t) : 0,
     Object.keys(g.events).join(','),
     ...g.lines.map((l) =>
