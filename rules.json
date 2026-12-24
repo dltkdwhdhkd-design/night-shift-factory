@@ -526,5 +526,74 @@
       22,
       35
     ]
+  },
+  "race": {
+    "seconds": 600,
+    "penaltySeconds": 5,
+    "stages": [
+      {
+        "A": "D",
+        "B": "",
+        "count": 3,
+        "events": []
+      },
+      {
+        "A": "R",
+        "B": "F",
+        "count": 2,
+        "events": [
+          {
+            "atSecond": 25,
+            "event": "jamA"
+          }
+        ]
+      },
+      {
+        "A": "V",
+        "B": "T",
+        "count": 3,
+        "events": [
+          {
+            "atSecond": 18,
+            "event": "oilW"
+          },
+          {
+            "atSecond": 38,
+            "event": "jamB"
+          },
+          {
+            "atSecond": 65,
+            "event": "power"
+          }
+        ]
+      },
+      {
+        "A": "K",
+        "B": "S",
+        "count": 3,
+        "events": [
+          {
+            "atSecond": 15,
+            "event": "jamA"
+          },
+          {
+            "atSecond": 32,
+            "event": "oilE"
+          },
+          {
+            "atSecond": 50,
+            "event": "power"
+          },
+          {
+            "atSecond": 68,
+            "event": "jamB"
+          },
+          {
+            "atSecond": 91,
+            "event": "oilW"
+          }
+        ]
+      }
+    ]
   }
 }

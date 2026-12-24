@@ -28,8 +28,8 @@ async function exchange() {
 // Each update is a complete, independently decodable state. Field order is
 // fixed for this protocol version. The mask distinguishes null from absent.
 const schemas = [
-  'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks',
-  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson level levelAt nextLevel quick pairs duo',
+  'phase left shift mode lesson round paused resume rotate teacher a b code recovered warn up total nav tracks race',
+  'shift practice up t heat lock cool events points streak best ships lost hits tries wait hot pings log bots lesson level levelAt nextLevel quick pairs duo race',
   'id n stage m next uid toy nextToy limit end need power box hit op progress owner ship scan secondPack deckAt rail travel fitted part feed cargo',
   'x y role h bot job dash auto target cd ret ping recall msg',
 ].map((keys) => keys.split(' '))

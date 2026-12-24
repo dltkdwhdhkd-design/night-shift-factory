@@ -151,6 +151,7 @@ function shift(r) {
         r.mode === 'practice',
         r.lesson,
         r.mode === 'quick',
+        r.mode === 'race',
       )
       t.g.ps.forEach((p, i) => (p.bot = !r.lesson && !live(t.seats[i])))
       t.votes = Array(4).fill(0)
@@ -217,7 +218,7 @@ function advance(r) {
   }
   if (r.phase === 'work')
     for (let t of r.teams)
-      if (t.active) {
+      if (t.active && !t.g.race?.finished) {
         for (let p of t.g.ps)
           if (!p.bot && now() - p.moveAt > 350) p.dx = p.dy = 0
         E.step(t.g, present(t))
@@ -227,8 +228,15 @@ function advance(r) {
     if (g.ships && g.t - g.log[0][0] >= 30) settle(r, true)
     return
   }
+  if (
+    r.mode === 'race' &&
+    r.phase === 'work' &&
+    r.teams.every((t) => !t.active || t.g.race.finished)
+  )
+    return settle(r, false)
   if (--r.left) return
-  if (r.phase === 'count') phase(r, 'work', 3600)
+  if (r.phase === 'count')
+    phase(r, 'work', r.mode === 'race' ? E.raceTicks : 3600)
   else if (r.phase === 'work') settle(r, false)
   else if (r.phase === 'vote') {
     for (let t of r.teams)
@@ -254,7 +262,18 @@ function summary(r) {
       i,
       active: t.active,
       num: t.seats.filter(live).length,
-      score: tot('points'),
+      // In a race the existing integer score field carries corrected ticks
+      // at the last delivery, also verified by the Seoul classroom record.
+      score: g?.race
+        ? (g.race.marks.at(-1) || 0) + g.lost * E.penalty
+        : tot('points'),
+      ...(g?.race
+        ? {
+            laps: g.race.laps,
+            faults: g.race.faults,
+            finished: g.race.finished,
+          }
+        : {}),
       ships: tot('ships'),
       lost: tot('lost'),
       hits: tot('hits'),
@@ -264,11 +283,33 @@ function summary(r) {
       prev: t.prev,
     }
   })
-  const cmp = (a, b) =>
-    b.score - a.score || b.ships - a.ships || a.lost - b.lost || b.hits - a.hits
+  const cmp =
+    r.mode === 'race'
+      ? (a, b) =>
+          b.laps.length - a.laps.length ||
+          b.ships - a.ships ||
+          a.score - b.score
+      : (a, b) =>
+          b.score - a.score ||
+          b.ships - a.ships ||
+          a.lost - b.lost ||
+          b.hits - a.hits
   for (let a of list)
     if (a.active)
       a.rank = 1 + list.filter((b) => b.active && cmp(b, a) < 0).length
+  if (r.mode === 'race' && r.phase !== 'lobby') {
+    const lead = list.find((v) => v.rank === 1)
+    if (lead)
+      for (const v of list)
+        if (v.active) {
+          // With unequal progress this is a lower bound: the leader has
+          // already passed the very next checkpoint the chaser still needs.
+          if (v.ships < lead.ships) {
+            const marker = r.teams[lead.i].g.race.marks[v.ships]
+            v.gap = Math.max(0, r.teams[v.i].g.t - marker)
+          } else v.gap = Math.max(0, v.score - lead.score)
+        }
+  }
   return list
 }
 function snapshot(r, ws, list) {
@@ -322,6 +363,7 @@ function snapshot(r, ws, list) {
     data.g = {
       ...g,
       wait: undefined,
+      race: g.race?.counts,
       lines: g.lines.map((l) => ({ ...l, toy: l.toy?.id })),
       ps: g.ps.map((p) => ({
         x: +p.x.toFixed(3),
@@ -348,6 +390,12 @@ function snapshot(r, ws, list) {
       })),
     }
   }
+  if (g?.race && data.g) {
+    data.race = list
+      .filter((v) => v.active)
+      .sort((a, b) => a.rank - b.rank)
+      .map((v) => [v.i, v.rank, v.ships, v.lost, v.score, v.gap, v.laps])
+  }
   return data
 }
 function enter(ws, m) {
@@ -372,9 +420,15 @@ function enter(ws, m) {
         : 4
     r = {
       code,
-      mode: practice ? 'practice' : m.quick ? 'quick' : 'full',
+      mode: practice
+        ? 'practice'
+        : m.race === true
+          ? 'race'
+          : m.quick
+            ? 'quick'
+            : 'full',
       lesson: practice && m.lesson === true,
-      rotate: !practice && !!m.rotate,
+      rotate: !practice && m.race !== true && !!m.rotate,
       host: token(),
       teams: Array.from({ length: n }, team),
       round: 0,
@@ -552,7 +606,7 @@ function handle(ws, m) {
     !t.up.includes(m.n)
   )
     t.votes[b] = m.n
-  if (r.phase !== 'work' || !p) return
+  if (r.phase !== 'work' || !p || g.race?.finished) return
   if (op === 'move') {
     p.dx = [1, -1].includes(m.x) ? m.x : 0
     p.dy = [1, -1].includes(m.y) ? m.y : 0

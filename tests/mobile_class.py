@@ -111,7 +111,13 @@ async def run(addr):
                     is_mobile=i >= 0,
                     has_touch=i >= 0,
                 )
-                p.on("pageerror", lambda e: errors.append((i, str(e))))
+                p.on(
+                    "pageerror",
+                    lambda e: (
+                        log("page error", i, str(e)) if not errors else None,
+                        errors.append((i, str(e))),
+                    ),
+                )
                 p.set_default_timeout(60000)
                 await p.goto(url)
                 await p.wait_for_function("ws?.readyState===1")
@@ -121,7 +127,14 @@ async def run(addr):
         h = await page(-1)
         ps = await asyncio.gather(*(page(i) for i in range(32)))
         log("mobile contexts", len(ps))
-        await h.evaluate("send('create',{n:8,quick:true})")
+        race = bool(os.getenv("RACE"))
+        if race:
+            await h.get_by_text("수업 방 만들기", exact=True).click()
+            await h.select_option("#num", "8")
+            await h.select_option("#mode", "race")
+            await h.get_by_text("방 열기", exact=True).click()
+        else:
+            await h.evaluate("send('create',{n:8,quick:true})")
         await h.wait_for_function("state?.network?.relays===1")
         code = await h.evaluate("state.code")
 
@@ -172,7 +185,29 @@ async def run(addr):
             await h.screenshot(path=os.getenv("SHOT"))
         await h.locator("#modal .x").click()
         await h.wait_for_function("state.network.online===32")
-        if os.getenv("FULL"):
+        if race:
+            await h.wait_for_function("state.race?.length===8 && state.g.ships>0")
+            assert await h.locator("#watch .lane").count() == 8
+            await h.locator("#bar .race-rank").click()
+            assert await h.locator("#raceBoard .lane").count() == 8
+            await h.locator("#raceBoard .lane").last.click()
+            for _ in range(22):
+                if await h.evaluate("state.phase==='result'"):
+                    break
+                await h.wait_for_timeout(30000)
+                log("checkpoints", await h.evaluate("state.list.map(x=>x.ships)"))
+            assert await h.evaluate("state.phase==='result'")
+            ref = await h.evaluate(
+                "state.list.map(v=>[v.rank,v.laps,v.lost,v.score,v.ships])"
+            )
+            log("race final", ref)
+            assert all(
+                len(laps) == 4 and sum(laps) == total and count == 19
+                for _, laps, _, total, count in ref
+            )
+            if os.getenv("AWARDS"):
+                await h.screenshot(path=os.getenv("AWARDS"), full_page=True)
+        elif os.getenv("FULL"):
             await h.wait_for_function("state.phase==='result'", timeout=240000)
         else:
             await h.wait_for_function("state.g.t>=620")
@@ -180,6 +215,18 @@ async def run(addr):
         await asyncio.gather(
             *(p.wait_for_function("state?.phase==='result'") for p in ps)
         )
+        if race:
+            assert all(
+                await asyncio.gather(
+                    *(
+                        p.evaluate(
+                            "ref=>JSON.stringify(ref)===JSON.stringify(state.list.map(v=>[v.rank,v.laps,v.lost,v.score,v.ships]))",
+                            ref,
+                        )
+                        for p in ps
+                    )
+                )
+            )
         stats = await asyncio.gather(
             *(
                 p.evaluate("""()=>{clearInterval(act);return {...trial,
@@ -217,6 +264,7 @@ async def run(addr):
                         "reconnectSeconds": restored,
                         "reconnectSeats": sample,
                         "teams": teams,
+                        "standings": ref if race else None,
                         "phones": stats,
                         "errors": errors,
                         "monitor": quality,

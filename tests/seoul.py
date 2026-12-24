@@ -10,6 +10,7 @@ assert url.startswith(
         "http://127.0.0.1:3172/?seoul=1",
     )
 )
+race = os.getenv("RACE") == "1"
 start = time.time()
 
 
@@ -41,6 +42,8 @@ with sync_playwright() as w:
     h = open_game(url, True)
     h.click("text=수업 방 만들기")
     h.select_option("#num", "1")
+    if race:
+        h.select_option("#mode", "race")
     h.click("text=방 열기")
     h.wait_for_function("state?.network?.relays>=1")
     code = h.evaluate("state.code")
@@ -127,13 +130,50 @@ with sync_playwright() as w:
     h.evaluate('send("pause")')
     for p in players:
         p.wait_for_function("state.paused")
-    h.evaluate('send("end")')
+    if race:
+        # After the real four-player first shipment, use helpers and advance
+        # simulation time only in this private test room. Check each split
+        # both on the teacher and on all four remote relay pages.
+        assert h.evaluate("state.mode==='race' && state.g.race[0]===1")
+        h.evaluate("""()=>{
+            for (const p of ws.host.r.teams[0].g.ps)p.bot=true
+            send('resume')
+        }""")
+        for level in [2, 3, 4, 5]:
+            h.evaluate(
+                """level=>{
+              const r=ws.host.r,g=r.teams[0].g
+              for(let i=0;i<125&&r.phase!=='result'&&g.level<level;i++)
+                ws.game.until(r.time+5000)
+              r.time=Date.now()
+              ws.flush()
+            }""",
+                level,
+            )
+            if level <= 4:
+                for p in players:
+                    p.wait_for_function(
+                        "n=>state?.g?.level===n && state.race[0][6].length===n-1",
+                        arg=level,
+                    )
+                log("live split", level - 1, h.evaluate("state.race[0][6]"))
+        h.wait_for_function("state.phase==='result'")
+        times, score, n = h.evaluate(
+            "[state.list[0].laps,state.list[0].score,state.list[0].ships]"
+        )
+        assert len(times) == 4 and sum(times) == score and n == 19
+        log("race complete with accelerated helpers", times, score)
+    else:
+        h.evaluate('send("end")')
     for p in players:
         p.wait_for_function('state.phase==="result"')
     h.wait_for_function("state.synced")
     for p in players:
         p.wait_for_function("state.synced")
         assert p.evaluate("state.list[0].score") == score
+        if race:
+            assert p.evaluate("state.list[0].laps") == times
+            assert p.locator(".race-records>div").count() == 4
     log("all scores verified")
     h.evaluate('send("close")')
     for p in players:

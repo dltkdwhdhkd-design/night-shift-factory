@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js && node tests/motion.cjs",
+    "test": "node test.js && node tests/motion.cjs && node tests/race.cjs",
     "build:pages": "node pages/build.mjs"
   },
   "dependencies": {

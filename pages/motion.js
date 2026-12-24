@@ -107,6 +107,9 @@ class LocalMotion extends MotionPath {
       this.clock.phase = null
       return
     }
+    if (s.g.race && this.state?.g.level !== s.g.level) {
+      this.waiting = this.samples = this.axis = null
+    }
     this.state = s
     const [trace, dx, dy, route] = s.nav
     const drift = this.clock.drift(s.g.t, now)
@@ -163,6 +166,7 @@ class TeamMotion {
       this.team !== s.a ||
       this.code !== s.code ||
       this.shift !== s.shift ||
+      (s.g.race && this.level !== s.g.level) ||
       s.g.t < this.tick
     ) {
       this.paths = []
@@ -174,6 +178,7 @@ class TeamMotion {
     this.team = s.a
     this.code = s.code
     this.shift = s.shift
+    this.level = s.g.level
     this.tick = s.g.t
     for (const [i, p] of s.g.ps.entries()) {
       const track = s.tracks[i]

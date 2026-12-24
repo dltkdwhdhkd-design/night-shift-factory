@@ -89,8 +89,9 @@ function connectionMessage(message, failed = false) {
   el.textContent = message
   el.scrollIntoView({ block: 'nearest' })
 }
-function show(title, html) {
-  release()
+function show(title, html, keepRoute = false) {
+  if (keepRoute && state?.g?.ps[state.b]?.auto) keys = {}
+  else release()
   modal.innerHTML =
     btn('×', 'modal.close()', 'x') +
     '<h2>' +
@@ -402,7 +403,13 @@ let clockAt = 0,
   clockTick = 0,
   clockRate = 1
 function displayTick(g, now) {
-  if (state.paused || state.resume || state.phase !== 'work') return g.t
+  if (
+    state.paused ||
+    state.resume ||
+    state.phase !== 'work' ||
+    (g.race && g.ships === 19)
+  )
+    return g.t
   return Math.min(
     g.t + 6,
     clockTick + (Math.max(0, now - clockAt) * clockRate) / 50,
@@ -479,7 +486,287 @@ function badge(id) {
     ')"></span>'
   )
 }
+// The engine, standings and CSV all use the same integer tick times.
+function raceTime(ticks) {
+  if (ticks == null) return '—'
+  return (
+    Math.floor(ticks / 1200) +
+    ':' +
+    ((ticks % 1200) / 20).toFixed(2).padStart(5, '0')
+  )
+}
+function missionTitle(stage) {
+  return [stage.A, stage.B]
+    .filter(Boolean)
+    .map((t) => toys[t] + ' ' + stage.count + '개')
+    .join(' · ')
+}
+function raceRules() {
+  return '<div class="race-intro"><b>타임어택 대항전 · 제한 10분</b>총 19개를 출고하세요. 목표를 채우면 바로 다음 단계로 넘어갑니다. 주문이 만료되면 같은 주문이 다시 들어오고 기록에 5초가 더해져요. 네 단계 합계가 짧은 팀이 이깁니다. 경기 중 상단 순위를 누르면 전체 기록을 볼 수 있어요.</div>'
+}
+function changeMode() {
+  const race = $('mode').value === 'race'
+  $('rotate').parentElement.hidden = $('mode').selectedIndex !== 0
+  $('raceInfo').innerHTML = race ? raceRules() + routeCard('race') : ''
+}
+const crown =
+  '<svg class="race-crown" role="img" aria-label="최단 기록" viewBox="0 0 32 26"><path d="M3 6l7 6 6-9 6 9 7-6-3 15H6Z" fill="#ffcb42" stroke="#fc9537" stroke-width="2"/><path d="M6 23h20" stroke="#fff495" stroke-width="3"/><g fill="#ffec9c"><circle cx="3" cy="6" r="2.4"/><circle cx="16" cy="3" r="2.4"/><circle cx="29" cy="6" r="2.4"/></g></svg>'
+function raceRows(s) {
+  if (s.phase === 'result')
+    return s.list.filter((v) => v.active).sort((a, b) => a.rank - b.rank)
+  const tied = s.race[1]?.[1] === 1
+  return s.race.map(([i, rank, ships, lost, score, gap, laps]) => ({
+    i,
+    rank,
+    ships,
+    lost,
+    score,
+    gap,
+    laps,
+    finished: laps.length === 4,
+    tied,
+  }))
+}
+function leadGap(v, lead) {
+  if (v.rank === 1) return lead.tied ? '공동 선두' : '선두'
+  if (v.ships < lead.ships) return '선두 +' + Math.floor(v.gap / 20) + '초 이상'
+  return '선두 +' + (v.gap / 20).toFixed(2) + '초'
+}
+function raceLane(v) {
+  return (
+    '<div class="race-road" style="--progress:' +
+    ((100 * v.ships) / 19).toFixed(2) +
+    '%"><u></u><i></i><i></i><i></i>' +
+    badge('V') +
+    '</div>'
+  )
+}
+function raceMonitor(s, rows, mini = false) {
+  return (
+    '<div class="race-lanes' +
+    (mini ? ' compact' : '') +
+    '">' +
+    rows
+      .map((v) => {
+        const lv = Math.min(4, v.laps.length + 1)
+        const status = v.finished ? '완주' : lv + '단계'
+        const html =
+          '<div class="race-label"><b>' +
+          v.rank +
+          '위</b><strong>' +
+          (v.i + 1) +
+          '모둠</strong><span>' +
+          status +
+          '</span><em>' +
+          (v.finished ? raceTime(v.score) : v.ships + '/19') +
+          '</em></div>' +
+          raceLane(v) +
+          (mini
+            ? ''
+            : '<div class="race-delta">' +
+              leadGap(v, rows[0]) +
+              ' · 벌칙 +' +
+              v.lost * rules.race.penaltySeconds +
+              '초</div>')
+        const css = 'lane lv' + lv + (v.i === s.a ? ' watching' : '')
+        return s.teacher
+          ? btn(html, 'watchRacer(' + v.i + ')', css)
+          : '<div class="' + css + '">' + html + '</div>'
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function watchRacer(i) {
+  if (modal.open) modal.close()
+  view(i)
+}
+function liveStandings() {
+  if (!state?.race) return
+  show('타임어택 · 실시간 순위', '<div id="raceBoard"></div>', true)
+  renderStandings(state, raceRows(state))
+}
+function renderStandings(s, rows) {
+  if (!modal.open || !$('raceBoard')) return
+  patch(
+    'raceBoard',
+    '<div class="race-head"><span>남은 시간 <b>' +
+      clock(s.phase === 'count' ? rules.race.seconds * 20 : s.left) +
+      '</b></span><span>' +
+      rows.filter((v) => v.finished).length +
+      ' / ' +
+      rows.length +
+      '모둠 완주</span></div>' +
+      raceMonitor(s, rows) +
+      '<p class="race-note">' +
+      (s.teacher ? '모둠을 누르면 공장으로 이동합니다. ' : '') +
+      '출고 수가 다르면 선두가 다음 출고를 마친 뒤 지난 시간을 표시합니다. 출고 수가 같으면 벌칙을 포함한 기록을 비교합니다.</p>' +
+      raceSplits(s, rows),
+  )
+}
+function raceSplits(s, rows) {
+  const records = rules.race.stages.map((_, n) =>
+    Math.min(...rows.map((v) => v.laps[n] ?? Infinity)),
+  )
+  const winners = records.map((t, n) => rows.filter((v) => v.laps[n] === t))
+  return (
+    '<h3 class="race-caption">' +
+    crown +
+    ' 단계별 최단 기록</h3><div class="race-records">' +
+    rules.race.stages
+      .map(
+        (stage, n) =>
+          '<div class="lv' +
+          (n + 1) +
+          '">' +
+          badge(stage.A) +
+          '<div><small>' +
+          (n + 1) +
+          '단계</small><b>' +
+          (winners[n].length
+            ? winners[n].length === rows.length && rows.length > 1
+              ? '전 모둠 공동'
+              : winners[n]
+                  .map((v) => v.i + 1)
+                  .sort()
+                  .join('·') + '모둠'
+            : '기록 대기') +
+          '</b><span>' +
+          raceTime(winners[n][0]?.laps[n]) +
+          '</span></div></div>',
+      )
+      .join('') +
+    '</div>' +
+    '<div class="race-table"><table><thead><tr><th>순위</th><th>모둠</th><th>1단계</th><th>2단계</th><th>3단계</th><th>4단계</th><th>출고</th><th>벌칙</th><th>합계</th></tr></thead><tbody>' +
+    rows
+      .map(
+        (v) =>
+          '<tr class="' +
+          (!s.teacher && s.a === v.i ? 'mine' : '') +
+          '"><td>' +
+          v.rank +
+          '위</td><td>' +
+          (v.i + 1) +
+          '모둠</td>' +
+          records
+            .map(
+              (t, n) =>
+                '<td>' +
+                (v.laps[n] === t ? crown : '') +
+                raceTime(v.laps[n]) +
+                '</td>',
+            )
+            .join('') +
+          '<td>' +
+          v.ships +
+          '/19</td><td>+' +
+          v.lost * rules.race.penaltySeconds +
+          '초</td><td>' +
+          (v.finished
+            ? raceTime(v.score)
+            : s.phase === 'result'
+              ? '미완주'
+              : '진행 중') +
+          '</td></tr>',
+      )
+      .join('') +
+    '</tbody></table></div>' +
+    '<p class="race-note">단계 기록과 합계에 벌칙 시간이 이미 포함됩니다. 미완주 팀은 완료한 단계 수, 출고 수, 벌칙을 더한 마지막 출고 기록 순으로 순위를 정합니다. 같은 기록은 공동 순위입니다.</p>'
+  )
+}
+function raceResult(s) {
+  const rows = raceRows(s)
+  const podium = [2, 1, 3]
+    .map((rank) => {
+      const teams = rows.filter((v) => v.rank === rank)
+      if (!teams.length) return ''
+      const v = teams[0]
+      return (
+        '<div class="place-' +
+        rank +
+        '">' +
+        (rank === 1 ? crown : '') +
+        portrait([0, 1, 2][rank - 1]) +
+        '<strong>' +
+        (teams.length === rows.length && rows.length > 1
+          ? '전 모둠'
+          : teams.map((x) => x.i + 1).join('·') + '모둠') +
+        '</strong><span>' +
+        (v.finished ? raceTime(v.score) : v.ships + '/19 출고 · 미완주') +
+        '</span><b>' +
+        (teams.length > 1 ? '공동 ' : '') +
+        rank +
+        '위</b></div>'
+      )
+    })
+    .join('')
+  return (
+    '<section class="race-awards"><div class="finish-line"></div><h2>타임어택 시상식</h2><p>' +
+    rows.filter((v) => v.finished).length +
+    ' / ' +
+    rows.length +
+    '모둠 완주' +
+    (s.teacher ? '' : '　·　우리 모둠 ' + s.list[s.a].rank + '위') +
+    '</p><div class="podium">' +
+    podium +
+    '</div></section>' +
+    (s.synced
+      ? '<div class="route-info"><i></i>서울 서버와 모둠별 기록 일치</div>'
+      : '') +
+    (s.teacher
+      ? '<div class="row race-actions">' +
+        qualityButton(s) +
+        btn('대항전 기록 CSV', 'csv(false)', 'mint') +
+        btn('좌석 CSV', 'csv(true)') +
+        btn('같은 자리로 재경기', "send('again')", 'gold') +
+        '</div>'
+      : '') +
+    raceSplits(s, rows)
+  )
+}
+function raceCsv() {
+  return [
+    '경기,순위,모둠,상태,출고,주문 만료,벌칙 초,1단계 초,2단계 초,3단계 초,4단계 초,합계 초,1단계 만료,2단계 만료,3단계 만료,4단계 만료',
+    ...raceRows(state).map((v) =>
+      [
+        state.round,
+        v.rank,
+        v.i + 1,
+        v.finished ? '완주' : '미완주',
+        v.ships,
+        v.lost,
+        v.lost * rules.race.penaltySeconds,
+        ...rules.race.stages.map((_, i) =>
+          v.laps[i] != null ? (v.laps[i] / 20).toFixed(2) : '',
+        ),
+        v.finished ? (v.score / 20).toFixed(2) : '',
+        ...rules.race.stages.map((_, i) => v.faults[i] ?? ''),
+      ].join(','),
+    ),
+  ]
+}
+
 function routeCard(mode, level = 0) {
+  if (mode === 'race')
+    return (
+      '<div class="level-route race-goals">' +
+      rules.race.stages
+        .map(
+          (stage, i) =>
+            '<div class="lv' +
+            (i + 1) +
+            (i + 1 === level ? ' current' : '') +
+            '">' +
+            badge(stage.A) +
+            '<div><small>' +
+            (i + 1) +
+            '단계</small><b>' +
+            missionTitle(stage) +
+            '</b></div></div>',
+        )
+        .join('') +
+      '</div>'
+    )
   const times =
     mode === 'full'
       ? ['첫 근무', '35초 후', '2근무', '3근무']
@@ -537,7 +824,9 @@ function guide() {
         )
         .join('') +
       routeCard(state?.mode || 'full', state?.g?.level) +
-      '<p>① A에서 오리를 만드세요. ② 로봇은 회로, 비행기는 날개를 조립하세요. ③ 자동차와 기관차는 부품 두 개를 순서대로 조립하세요. 금형 3·4번은 포장 후 검수가 필요해요. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>' +
+      (state?.mode === 'race'
+        ? raceRules()
+        : '<p>① A에서 오리를 만드세요. ② 로봇은 회로, 비행기는 날개를 조립하세요. ③ 자동차와 기관차는 부품 두 개를 순서대로 조립하세요. 금형 3·4번은 포장 후 검수가 필요해요. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>') +
       '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
@@ -606,7 +895,7 @@ function createRoom() {
           (i + 1) * 4 +
           '명</option>',
       ).join('') +
-      '</select></label><label>경기 방식<select id="mode"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 4단계 / 3분 03초</option></select></label><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><details><summary>서버에 교사 암호가 설정된 경우</summary><input type="password" id="pin" placeholder="교사 개설 암호"></details>' +
+      '</select></label><label>경기 방식<select id="mode" onchange="changeMode()"><option>정규전 · 3근무 / 9분 59초</option><option>단판 · 4단계 / 3분 03초</option><option value="race">타임어택 대항전 · 4단계 / 10분</option></select></label><div id="raceInfo"></div><label><input type="checkbox" id="rotate" checked> 근무마다 역할 순환</label><details><summary>서버에 교사 암호가 설정된 경우</summary><input type="password" id="pin" placeholder="교사 개설 암호"></details>' +
       btn('방 열기', 'make()', 'gold wide'),
   )
 }
@@ -615,7 +904,8 @@ function make() {
     pin: $('pin').value,
     n: +$('num').value,
     quick: $('mode').selectedIndex === 1,
-    rotate: $('rotate').checked,
+    race: $('mode').value === 'race',
+    rotate: $('mode').selectedIndex === 0 && $('rotate').checked,
   })
 }
 function join() {
@@ -786,6 +1076,7 @@ function connect() {
         !m.paused &&
         !state.paused &&
         !state.resume &&
+        (!m.g.race || previous.level === m.g.level) &&
         m.g.t >= previous.t &&
         m.g.t - previous.t < 14
       blendFrom = continuous ? lastPaint : []
@@ -1053,12 +1344,17 @@ function lobby(s) {
     '<div class="row"><h2>출근 대기실</h2><span class="sp"></span>방 번호 <b class="number">' +
     s.code +
     '</b></div><p>' +
-    (s.mode === 'quick' ? '단판 · 183초' : '정규전 · 599초') +
+    (s.mode === 'race'
+      ? '타임어택 대항전 · 10분'
+      : s.mode === 'quick'
+        ? '단판 · 183초'
+        : '정규전 · 599초') +
     '　역할 순환 ' +
     (s.rotate ? '켜짐' : '꺼짐') +
     '　접속 ' +
     n +
     '명</p>' +
+    (s.mode === 'race' ? raceRules() : '') +
     routeCard(s.mode) +
     routeInfo(s) +
     (s.teacher
@@ -1250,6 +1546,7 @@ function finishBanner(title) {
   )
 }
 function result(s) {
+  if (s.mode === 'race') return raceResult(s)
   if (s.mode === 'practice')
     return (
       finishBanner('연습 종료') +
@@ -1318,59 +1615,61 @@ function csv(detail) {
       ? '경기,근무,모둠,좌석,역할,제어 초,원료,가동,정밀 성공,팩,냉각,수리,포장,출고,정밀 시도'
       : '경기,모드,근무,모둠,점수,출고,만료,정밀 성공,정밀 시도,최장 연속,묶음 배송,병목,선초,과열 초,도우미 %,개선 설비',
   ]
-  state.all.forEach((team, i) =>
-    team.forEach((h) => {
-      if (detail) {
-        h.stats.forEach(([role, time, ...rest], n) =>
+  if (!detail && state.mode === 'race') rows = raceCsv()
+  else
+    state.all.forEach((team, i) =>
+      team.forEach((h) => {
+        if (detail) {
+          h.stats.forEach(([role, time, ...rest], n) =>
+            rows.push(
+              [
+                h.round,
+                h.shift,
+                i + 1,
+                n + 1,
+                roles[role],
+                (time / 20).toFixed(1),
+                ...rest,
+              ].join(','),
+            ),
+          )
+          let [time, ...rest] = h.ai[0].map((_, j) =>
+            h.ai.reduce((a, v) => a + v[j], 0),
+          )
           rows.push(
             [
               h.round,
               h.shift,
               i + 1,
-              n + 1,
-              roles[role],
+              '합계',
+              '도우미',
               (time / 20).toFixed(1),
               ...rest,
             ].join(','),
-          ),
-        )
-        let [time, ...rest] = h.ai[0].map((_, j) =>
-          h.ai.reduce((a, v) => a + v[j], 0),
-        )
-        rows.push(
-          [
-            h.round,
-            h.shift,
-            i + 1,
-            '합계',
-            '도우미',
-            (time / 20).toFixed(1),
-            ...rest,
-          ].join(','),
-        )
-      } else
-        rows.push(
-          [
-            h.round,
-            state.mode === 'full' ? '정규전' : '단판',
-            h.shift,
-            i + 1,
-            h.points,
-            h.ships,
-            h.lost,
-            h.hits,
-            h.tries,
-            h.best,
-            h.pairs || 0,
-            h.cause,
-            h.delay.toFixed(1),
-            h.hot.toFixed(1),
-            h.ratio ?? '기록 없음',
-            h.up.map((n) => 'U' + n).join(' '),
-          ].join(','),
-        )
-    }),
-  )
+          )
+        } else
+          rows.push(
+            [
+              h.round,
+              state.mode === 'full' ? '정규전' : '단판',
+              h.shift,
+              i + 1,
+              h.points,
+              h.ships,
+              h.lost,
+              h.hits,
+              h.tries,
+              h.best,
+              h.pairs || 0,
+              h.cause,
+              h.delay.toFixed(1),
+              h.hot.toFixed(1),
+              h.ratio ?? '기록 없음',
+              h.up.map((n) => 'U' + n).join(' '),
+            ].join(','),
+          )
+      }),
+    )
   let link = document.createElement('a')
   link.href = URL.createObjectURL(
     new Blob(['\uFEFF' + rows.join('\r\n')], {
@@ -1383,15 +1682,21 @@ function csv(detail) {
 }
 function warnings(g) {
   if (g.lesson) return {}
-  let events = g.practice
-    ? [{ event: 'jamA', atSecond: 60 }]
-    : g.quick
-      ? rules.progression.quickEvents
-      : rules.shifts[g.shift - 1].events
+  const start = g.race ? g.levelAt : 0
+  let events = g.race
+    ? rules.race.stages[g.level - 1].events
+    : g.practice
+      ? [{ event: 'jamA', atSecond: 60 }]
+      : g.quick
+        ? rules.progression.quickEvents
+        : rules.shifts[g.shift - 1].events
   return Object.fromEntries(
     events
-      .filter((e) => e.atSecond * 20 > g.t && e.atSecond * 20 <= g.t + 100)
-      .map((e) => [e.event, e.atSecond * 20]),
+      .filter(
+        (e) =>
+          start + e.atSecond * 20 > g.t && start + e.atSecond * 20 <= g.t + 100,
+      )
+      .map((e) => [e.event, start + e.atSecond * 20]),
   )
 }
 function askHelp(n) {
@@ -1436,6 +1741,34 @@ function assemblyStrip(recipe, done, part) {
   )
 }
 function order(g, l, i) {
+  const mission = g.race && rules.race.stages[g.level - 1]
+  if (mission && !l.stage) {
+    if (!mission[l.id])
+      return btn(
+        badge('R') + '<b>B라인 잠금</b><br>오리 3개 출고 시 개방',
+        '',
+        'locked-line',
+        true,
+      )
+    return btn(
+      badge(mission[l.id]) +
+        '<b>' +
+        l.id +
+        ' · ' +
+        toys[mission[l.id]] +
+        ' ' +
+        g.race[i] +
+        '/' +
+        mission.count +
+        '</b><br>' +
+        (l.next == null
+          ? '✓ 목표 달성'
+          : '다음 주문 ' + sec(l.next - g.t) + '초'),
+      '',
+      'locked-line',
+      true,
+    )
+  }
   if (i === 1 && g.level === 1 && !l.stage)
     return btn(
       badge('R') +
@@ -1509,7 +1842,7 @@ function order(g, l, i) {
     '<canvas class="order-icon" id="icon' +
       i +
       '" width="96" height="96" aria-hidden="true"></canvas><b>' +
-      l.uid +
+      (mission ? l.id + ' ' + g.race[i] + '/' + mission.count : l.uid) +
       '　' +
       r.label +
       '</b>　' +
@@ -1526,7 +1859,11 @@ function order(g, l, i) {
       (g.duo && g.duo.id !== l.id
         ? '<span class="pair-timer"> 묶음 ' + sec(g.duo.end - g.t) + '초</span>'
         : '<small class="optional">　' +
-          (l.scan ? '검수 필수' : '다음 ' + toys[l.nextToy]) +
+          (l.scan
+            ? '검수 필수'
+            : mission
+              ? '출고 목표 ' + mission.count + '개'
+              : '다음 ' + toys[l.nextToy]) +
           '</small>') +
       '<br>' +
       (request
@@ -1804,6 +2141,7 @@ function quickUse() {
   command('go', dest)
 }
 function play(s) {
+  $('play').classList.toggle('racing', s.mode === 'race')
   $('play').classList.toggle('training', !!s.lesson)
   if (s.lesson) return lessonPlay(s)
   $('play').classList.toggle('observing', s.teacher)
@@ -1811,6 +2149,9 @@ function play(s) {
   let g = s.g,
     p = g?.ps[s.b],
     list = s.list
+  const rows = s.race ? raceRows(s) : null
+  const racer = rows?.find((v) => v.i === s.a)
+  if (rows) renderStandings(s, rows)
   let heat = g?.heat || 0,
     forecast =
       heat +
@@ -1832,16 +2173,33 @@ function play(s) {
         : s.a +
           1 +
           '모둠 · ' +
-          (s.mode === 'quick' ? '단판' : s.shift + '근무')) +
+          (racer ? '대항전' : s.mode === 'quick' ? '단판' : s.shift + '근무')) +
       '</b>' +
       levelBadge(g) +
       '<span class="big">' +
-      clock(s.phase === 'count' ? 3600 : s.left) +
-      '</span><span class="pill">' +
-      (s.mode === 'practice'
-        ? g.ships + '개 출고'
-        : (s.teacher ? list[s.a].score : s.total) + '점') +
-      '</span><span class="temperature ' +
+      clock(
+        s.phase === 'count' ? (racer ? rules.race.seconds * 20 : 3600) : s.left,
+      ) +
+      '</span>' +
+      (racer
+        ? btn(
+            '<b>' +
+              racer.rank +
+              '위</b> ' +
+              leadGap(racer, rows[0]) +
+              (racer.lost
+                ? ' · 벌칙 +' + racer.lost * rules.race.penaltySeconds + '초'
+                : '') +
+              ' ▸',
+            'liveStandings()',
+            'race-rank',
+          )
+        : '<span class="pill">' +
+          (s.mode === 'practice'
+            ? g.ships + '개 출고'
+            : (s.teacher ? list[s.a].score : s.total) + '점') +
+          '</span>') +
+      '<span class="temperature ' +
       (heat >= 70 ? 'bad' : 'green') +
       '">열 ' +
       heat +
@@ -1868,26 +2226,28 @@ function play(s) {
                 '명</small>' +
                 qualityButton(s)
               : '') +
-            list
-              .filter((v) => v.active)
-              .map((v) =>
-                btn(
-                  v.i +
-                    1 +
-                    '팀　' +
-                    v.score +
-                    '점<br>' +
-                    v.num +
-                    '명 · 봇 ' +
-                    (4 - v.num) +
-                    ' · 열 ' +
-                    v.heat +
-                    (v.events?.length ? ' ⚠' : ''),
-                  'view(' + v.i + ')',
-                  'wide ' + (s.a === v.i ? 'selected' : ''),
-                ),
-              )
-              .join('')
+            (rows
+              ? raceMonitor(s, rows, true)
+              : list
+                  .filter((v) => v.active)
+                  .map((v) =>
+                    btn(
+                      v.i +
+                        1 +
+                        '팀　' +
+                        v.score +
+                        '점<br>' +
+                        v.num +
+                        '명 · 봇 ' +
+                        (4 - v.num) +
+                        ' · 열 ' +
+                        v.heat +
+                        (v.events?.length ? ' ⚠' : ''),
+                      'view(' + v.i + ')',
+                      'wide ' + (s.a === v.i ? 'selected' : ''),
+                    ),
+                  )
+                  .join(''))
         : '',
     )
   $('overlay').hidden = !s.paused && !s.resume && s.phase !== 'count' && !!g
@@ -1914,7 +2274,9 @@ function play(s) {
           '단계 · ' +
           rules.progression.levels[g.level - 1].title +
           '</b></div>' +
-          rules.progression.levels[g.level - 1].detail +
+          (racer
+            ? missionTitle(rules.race.stages[g.level - 1]) + ' 출고'
+            : rules.progression.levels[g.level - 1].detail) +
           '<br>'
         : '') +
       (s.network?.autoPaused
@@ -1941,6 +2303,17 @@ function play(s) {
     for (let id of ['orders', 'bottom', 'side']) patch(id, '')
     $('factory').getContext('2d').clearRect(0, 0, 1152, 672)
     return
+  }
+  if (racer?.finished && !s.paused && !s.resume) {
+    $('overlay').hidden = false
+    $('overlay').innerHTML =
+      '<strong>🏁 ' +
+      (s.a + 1) +
+      '모둠 완주</strong>' +
+      raceTime(racer.score) +
+      ' · 현재 ' +
+      racer.rank +
+      '위<br>다른 모둠이 완주할 때까지 순위를 확인하세요.'
   }
   patch('orders', g.lines.map((l, i) => order(g, l, i)).join(''))
   for (const [i, l] of g.lines.entries()) {
@@ -1984,7 +2357,11 @@ function play(s) {
       g.hits +
       ' / ' +
       g.tries +
-      (g.level === 4 ? '<br>묶음 배송 ' + g.pairs + '회' : '') +
+      (racer
+        ? '<br>벌칙 +' + g.lost * rules.race.penaltySeconds + '초'
+        : g.level === 4
+          ? '<br>묶음 배송 ' + g.pairs + '회'
+          : '') +
       '</div>',
   )
   if (p) {
@@ -2005,6 +2382,10 @@ function play(s) {
         '<br>R 유지　반납<br>Q　도움 요청</p>' +
         s.up.map((n) => '<small>' + upgrades[n] + '</small>').join('<br>'),
     )
+    if (racer?.finished) {
+      patch('bottom', btn('전체 순위 보기', 'liveStandings()', 'gold'))
+      return
+    }
     const l =
       !g.events.power &&
       !p.job &&
@@ -2133,6 +2514,7 @@ const active = () =>
   state?.phase === 'work' &&
   !ws?.busy &&
   !state.teacher &&
+  !(state.g?.race && state.g.ships === 19) &&
   !state.paused &&
   !state.resume &&
   !modal.open

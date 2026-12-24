@@ -2944,3 +2944,614 @@ dialog .error:not([hidden]) {
 #quality tr:nth-child(even) td {
   background: #1a345b;
 }
+/* Time attack: the race board stays off the work surface. */
+.race-intro {
+  background: #0d2146;
+  border: 1px solid #5172ab;
+  padding: 12px 15px;
+  border-radius: 13px;
+  font-size: 15px;
+  margin-top: 12px;
+}
+.race-intro b {
+  display: block;
+  color: #ffdc64;
+  font: 20px var(--display);
+  margin-bottom: 5px;
+}
+.race-goals b {
+  font: 16px var(--display);
+}
+#bar .race-rank {
+  color: #ffe779;
+  border-color: #ffbd36;
+  background: linear-gradient(#48395c, #231e46);
+  white-space: nowrap;
+}
+.race-rank b {
+  background: #ffdb52;
+  color: #182042;
+  padding: 1px 6px;
+  border-radius: 5px;
+  margin-right: 4px;
+}
+.race-crown {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.1em;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+#modal:has(#raceBoard) {
+  width: min(890px, 97vw);
+  max-width: 97vw;
+}
+.race-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #ccddff;
+  font: 18px var(--display);
+  margin-bottom: 10px;
+}
+.race-head b {
+  color: #ffdd52;
+}
+.race-lanes {
+  display: grid;
+  gap: 6px;
+  font: 16px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.lane,
+button.lane,
+#play button.lane {
+  display: grid;
+  grid-template-columns: 190px 1fr 174px;
+  align-items: center;
+  gap: 16px;
+  background: linear-gradient(98deg, #223d6b, #132a51);
+  border: 1px solid #39558c;
+  border-left: 4px solid var(--level);
+  border-radius: 11px;
+  padding: 9px;
+  line-height: 1.2;
+  box-shadow: 0 2px #071532;
+  width: 100%;
+  color: #fff;
+  text-align: left;
+  font: inherit;
+}
+.race-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.race-label b {
+  color: #ffda50;
+}
+.race-label strong {
+  font-weight: 400;
+}
+.race-label span {
+  color: var(--level);
+  font-size: 0.91em;
+}
+.race-label em {
+  margin-left: auto;
+  font-style: normal;
+  color: #cff4ff;
+}
+.race-delta {
+  color: #dfeaff;
+  text-align: right;
+  font-size: 14px;
+}
+.race-road {
+  position: relative;
+  height: 13px;
+  margin: 0 10px;
+  border-radius: 5px;
+  background: #0a1837;
+  border: 1px solid #071331;
+  box-shadow:
+    inset 0 1px 1px #000b,
+    0 1px #5782ad;
+}
+.race-road:after,
+.finish-line {
+  background: repeating-conic-gradient(#9cbff3 0% 25%, #101e41 25% 50%) 0/10px
+    10px;
+}
+.race-road:after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: -2px;
+  bottom: -2px;
+  width: 10px;
+}
+.race-road i {
+  position: absolute;
+  left: 15.79%;
+  top: 1px;
+  bottom: 1px;
+  width: 2px;
+  background: #ffffff85;
+}
+.race-road i:nth-of-type(2) {
+  left: 36.84%;
+}
+.race-road i:nth-of-type(3) {
+  left: 68.42%;
+}
+.race-road u {
+  display: block;
+  border-radius: 4px;
+  height: 100%;
+  width: var(--progress);
+  background: var(--level);
+}
+.race-road .toy-badge {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: var(--progress);
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 30px;
+}
+.race-lanes .lane.watching,
+#play .race-lanes .watching {
+  background: linear-gradient(108deg, #185469, #183656);
+  border-color: #5eefd5;
+}
+#watch .compact {
+  margin-top: 9px;
+  gap: 5px;
+  font-size: 14px;
+}
+#watch .compact .lane {
+  display: block;
+  padding: 4px 6px;
+  margin: 0;
+  border-left-width: 3px;
+  border-radius: 8px;
+}
+#watch .compact .race-label {
+  gap: 4px;
+}
+.compact .race-road {
+  height: 8px;
+  margin: 5px 8px 3px;
+}
+.compact .race-road .toy-badge {
+  width: 21px;
+  height: 21px;
+}
+#watch:has(.compact) {
+  padding: 8px;
+  min-width: 168px;
+}
+.race-caption {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffdc6f;
+  font-size: 22px;
+  margin: 14px 0 9px;
+}
+.race-records {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.race-records > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(115deg, #203966, #112448);
+  border: 1px solid #3e6095;
+  border-top: 3px solid var(--level);
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 17px var(--display);
+}
+.race-records small,
+.race-records b,
+.race-records span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.race-records small {
+  color: var(--level);
+  font-size: 13px;
+}
+.race-records b {
+  font-weight: 400;
+}
+.race-records span {
+  color: #bddaff;
+  font-size: 15px;
+}
+.race-note {
+  font-size: 14px;
+  color: #c6d6ee;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+.race-table {
+  overflow: auto;
+}
+.race-table table {
+  width: 100%;
+  white-space: nowrap;
+  font: 16px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.race-table th,
+.race-table td {
+  padding: 8px;
+  font-weight: 400;
+  text-align: center;
+}
+.race-table th {
+  color: #a3caff;
+}
+.race-table td:last-child {
+  color: #ffde7d;
+}
+.race-table .mine td {
+  background: #164565;
+}
+.race-actions {
+  margin: 14px 0;
+}
+.race-awards {
+  text-align: center;
+  border-radius: 20px;
+  box-shadow:
+    inset 0 0 0 2px #6389ce,
+    0 5px 0 #071631;
+  padding: 0 4% 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 110%, #287b92 0%, transparent 64%),
+    repeating-conic-gradient(
+      from 0deg at 50% 115%,
+      #243f72 0 9deg,
+      #203863 9deg 18deg
+    );
+  font-family: var(--display);
+}
+.finish-line {
+  height: 12px;
+  margin: 0 -6%;
+  background-size: 13px 13px;
+}
+#room .race-awards h2 {
+  margin: 14px 0 0;
+  font-size: clamp(26px, 3vw, 41px);
+  color: #ffdc5d;
+  text-shadow:
+    0 3px #a34821,
+    0 6px #091a37;
+}
+.race-awards p {
+  margin: 6px 0;
+  color: #cde0fd;
+}
+.podium {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  margin: 30px auto 0;
+  max-width: 700px;
+}
+.podium > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  width: 30%;
+  --medal: #c2dffb;
+  --shade: #6894d2;
+  --rise: 44px;
+}
+.podium .place-1 {
+  --medal: #ffe371;
+  --shade: #f39731;
+  --rise: 70px;
+}
+.podium .place-3 {
+  --medal: #ffb586;
+  --shade: #d77954;
+  --rise: 34px;
+}
+.podium .avatar {
+  height: 58px;
+  width: 58px;
+}
+.podium .race-crown {
+  position: absolute;
+  top: -25px;
+  transform: rotate(-8deg);
+  width: 36px;
+  height: 31px;
+  z-index: 2;
+}
+.podium strong {
+  font-size: 21px;
+  font-weight: 400;
+  color: var(--medal);
+  overflow-wrap: anywhere;
+}
+.podium span {
+  font-size: 16px;
+}
+.podium b {
+  margin-top: 6px;
+  color: #132650;
+  font-size: 23px;
+  display: block;
+  width: 100%;
+  height: var(--rise);
+  border: 2px solid #111e41;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: inset 0 4px #ffffff59;
+  background: linear-gradient(var(--medal), var(--shade));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .race-road u,
+  .race-road .toy-badge {
+    transition:
+      width 0.32s ease,
+      left 0.32s ease;
+  }
+  .podium > div {
+    animation: raceAppear 0.45s ease-out backwards;
+  }
+  .podium .place-1 {
+    animation-delay: 0.22s;
+  }
+  .podium .place-2 {
+    animation-delay: 0.1s;
+  }
+  @keyframes raceAppear {
+    from {
+      transform: translateY(45%);
+      opacity: 0;
+    }
+  }
+}
+@media (max-width: 800px) {
+  .race-records {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .race-lanes:not(.compact) .lane {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .race-lanes:not(.compact) .race-road {
+    grid-area: 2/1/3/-1;
+    height: 9px;
+  }
+  .race-lanes:not(.compact) .race-label {
+    gap: 5px;
+  }
+  .race-delta {
+    font-size: 12px;
+  }
+  .race-lanes:not(.compact) .race-label em {
+    margin-left: 3px;
+  }
+  .race-goals > div {
+    padding: 7px;
+    gap: 4px;
+  }
+  .race-goals b {
+    font-size: 14px;
+  }
+}
+@media (max-width: 640px) {
+  #play.racing #bar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 2px 0;
+  }
+  #play.racing #bar .sp {
+    display: none;
+  }
+  #play.racing #bar .level-badge {
+    display: none;
+  }
+  #play.racing #bar .mode {
+    font-size: 12px;
+  }
+  #play.racing #bar .big {
+    font-size: 17px;
+  }
+  #play.racing #bar button {
+    padding: 4px;
+    font-size: 12px;
+  }
+  #play.racing #bar .temperature {
+    font-size: 13px;
+  }
+  .podium .avatar {
+    width: 46px;
+    height: 46px;
+  }
+  .podium strong {
+    font-size: 17px;
+  }
+  .podium span {
+    font-size: 13px;
+  }
+  .race-records > div {
+    padding: 6px;
+    gap: 6px;
+  }
+  .race-records .toy-badge {
+    width: 30px;
+    height: 30px;
+  }
+  .race-records b {
+    font-size: 15px;
+  }
+  .race-lanes:not(.compact) .race-label span {
+    display: none;
+  }
+  .race-head {
+    font-size: 15px;
+  }
+  #modal:has(#raceBoard) {
+    padding: 12px;
+  }
+  #raceBoard .race-table th,
+  #raceBoard .race-table td {
+    font-size: 13px;
+    padding: 5px;
+  }
+  .race-table th:nth-child(2),
+  .race-table td:nth-child(2) {
+    position: sticky;
+    left: 0;
+    background: #234679;
+  }
+}
+.race-awards {
+  position: relative;
+  isolation: isolate;
+}
+.race-awards::before,
+.race-awards::after {
+  content: '';
+  position: absolute;
+  top: 13%;
+  left: 5%;
+  width: 28%;
+  height: 70%;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 18% 31%, #ffe578 0 3px, transparent 4px),
+    radial-gradient(circle at 64% 13%, #66efda 0 2px, transparent 3px),
+    radial-gradient(circle at 48% 45%, #ffb764 0 3px, transparent 4px),
+    radial-gradient(circle at 89% 24%, #bf99fe 0 3px, transparent 4px),
+    radial-gradient(circle at 3% 72%, #a5bbff 0 2px, transparent 3px),
+    radial-gradient(circle at 30% 52%, #ff79ad 0 2px, transparent 3px);
+}
+.race-awards::after {
+  left: auto;
+  right: 5%;
+  transform: scaleX(-1) rotate(15deg);
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  #play.racing #bar {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto auto;
+    gap: 4px 6px;
+    align-items: center;
+  }
+  #play.racing:not(.observing) #bar .level-badge {
+    display: inline-block;
+  }
+  #play.racing:not(.observing) #bar .big {
+    justify-self: center;
+  }
+  #play.racing:not(.observing) #bar .race-rank {
+    grid-column: 1/4;
+    grid-row: 2;
+  }
+  #play.racing:not(.observing) #bar .temperature {
+    grid-column: 4/6;
+    grid-row: 2;
+    justify-self: center;
+  }
+  #play.racing.observing #bar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 640px) {
+  .race-table table,
+  .race-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .race-table thead {
+    display: none;
+  }
+  .race-table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: #11284a;
+    border-bottom: 3px solid #081831;
+  }
+  #modal .race-table tr td,
+  #room .race-table tr td {
+    position: static;
+    font-size: 14px;
+    padding: 5px 1px;
+    min-width: 0;
+    color: #e9f3ff;
+  }
+  #modal .race-table td:first-child,
+  #room .race-table td:first-child {
+    grid-column: 1;
+    grid-row: 1;
+    color: #ffcb55;
+  }
+  .race-table td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .race-table td:nth-child(7) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .race-table td:nth-child(8) {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .race-table td:nth-child(8)::before {
+    content: '벌칙 ';
+    color: #ffb48b;
+  }
+  #modal .race-table td:last-child,
+  #room .race-table td:last-child {
+    grid-area: 3/1/4/5;
+    color: #ffe686;
+    font-size: 16px;
+  }
+  .race-table td:last-child::before {
+    content: '합계　';
+  }
+  .race-table td:nth-child(n + 3):nth-child(-n + 6)::before {
+    display: block;
+    color: #a8ceff;
+    font-size: 12px;
+  }
+  .race-table td:nth-child(3)::before {
+    content: '1단계';
+  }
+  .race-table td:nth-child(4)::before {
+    content: '2단계';
+  }
+  .race-table td:nth-child(5)::before {
+    content: '3단계';
+  }
+  .race-table td:nth-child(6)::before {
+    content: '4단계';
+  }
+  .race-table .race-crown {
+    width: 13px;
+    margin-right: 2px;
+  }
+}

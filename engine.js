@@ -98,6 +98,7 @@ function create(
   practice = false,
   lesson = false,
   quick = false,
+  race = false,
 ) {
   const g = {
     shift,
@@ -160,7 +161,10 @@ function create(
     deckAt: 0,
     next: i ? (lesson ? null : bOpen) : 0,
   }))
-  open(g, g.lines[0])
+  if (race) {
+    g.race = { laps: [], faults: [], marks: [], finished: false }
+    raceStart(g)
+  } else open(g, g.lines[0])
   if (practice && lesson) g.lesson = lessonStep(g)
   return g
 }
@@ -187,9 +191,58 @@ function lessonStep(g) {
   if (line.stage !== 6) return goal(9, 3, 'PACK_A')
   return goal(10, 3, 'TRUCK')
 }
+// Split times use the authoritative 20 Hz clock. The round clock never
+// jumps, even when a team advances while its opponents are still playing.
+const raceTicks = R.race.seconds * 20,
+  penalty = R.race.penaltySeconds * 20
+const mission = (g) => R.race.stages[g.level - 1]
+const quota = (g, l) => (mission(g)[l.id] ? mission(g).count : 0)
+function raceStart(g) {
+  g.level = g.race.laps.length + 1
+  g.levelAt = g.t
+  g.nextLevel = null
+  g.race.counts = [0, 0]
+  g.race.faults.push(0)
+  g.heat = g.cool = 0
+  g.lock = false
+  g.events = {}
+  g.pings = []
+  for (const p of g.ps) {
+    reset(p)
+    const start = map.spawn[p.role]
+    Object.assign(p, {
+      x: start.x + 0.5,
+      y: start.y + 0.5,
+      fx: 0,
+      fy: 1,
+      h: [],
+      idle: 0,
+      cd: 0,
+      ping: 0,
+      until: 0,
+      boost: false,
+    })
+  }
+  for (const l of g.lines) {
+    // Keep monotonically increasing order IDs so old taps cannot cross stages.
+    Object.assign(l, { stage: 0, m: 1, deckAt: 0, next: null })
+    if (quota(g, l)) open(g, l)
+  }
+}
+function raceStep(g) {
+  const race = g.race
+  if (!g.lines.every((l, i) => race.counts[i] === quota(g, l))) return
+  race.laps.push(g.t - g.levelAt + race.faults.at(-1) * penalty)
+  if (race.laps.length === R.race.stages.length) {
+    race.finished = true
+    for (const p of g.ps) reset(p)
+    return
+  }
+  raceStart(g)
+}
 function open(g, l) {
   let r = R.shifts[R.progression.levels[g.level - 1].deck - 1],
-    seq = deck(g, l)
+    seq = g.race ? mission(g)[l.id] : deck(g, l)
   // In a short session one old order may occupy A until the next level.
   // Give the new model to the first free line, without removing old work.
   if (
@@ -550,14 +603,15 @@ function finish(g, p) {
 }
 function close(g, l) {
   if (l.ship) {
-    let points = g.practice
-      ? 0
-      : l.toy.basePoints +
-        Math.floor((20 * (l.end - g.t)) / l.limit) +
-        (l.hit ? 15 : 0) +
-        5 * Math.min(5, g.streak)
+    let points =
+      g.practice || g.race
+        ? 0
+        : l.toy.basePoints +
+          Math.floor((20 * (l.end - g.t)) / l.limit) +
+          (l.hit ? 15 : 0) +
+          5 * Math.min(5, g.streak)
     const paired = g.level === 4 && g.duo?.id !== l.id && g.duo?.end >= g.t
-    if (g.level === 4) {
+    if (!g.race && g.level === 4) {
       if (paired) {
         g.pairs++
         if (!g.practice) points += R.score.pairBonus
@@ -567,18 +621,26 @@ function close(g, l) {
     g.points += points
     g.best = Math.max(g.best, ++g.streak)
     g.ships++
+    if (g.race) {
+      g.race.counts[l.id === 'B' ? 1 : 0]++
+      g.race.marks.push(g.t)
+    }
     mark(g.ps[l.owner], 8)
     log(
       g,
       (paired ? '★ 묶음' : l.id + ' ' + l.toy.label) +
         ' 출고 ' +
-        (g.practice ? '완료' : '+' + points),
+        (g.practice || g.race ? '완료' : '+' + points),
     )
   } else {
     g.lost++
     g.streak = 0
     g.points = Math.max(0, g.points - 20)
-    log(g, l.id + ' 주문 만료')
+    if (g.race) g.race.faults[g.level - 1]++
+    log(
+      g,
+      l.id + ' 주문 만료' + (g.race ? ' +' + R.race.penaltySeconds + '초' : ''),
+    )
   }
   for (let p of g.ps) {
     if (p.h[0] === l.id) {
@@ -593,7 +655,10 @@ function close(g, l) {
   l.feed = 0
   l.cargo = ''
   l.stage = 0
-  l.next = g.t + 40
+  l.next =
+    g.race && g.race.counts[l.id === 'B' ? 1 : 0] >= quota(g, l)
+      ? null
+      : g.t + 40
 }
 function goal(g, p) {
   let h = p.h[0],
@@ -837,6 +902,7 @@ function hint(g, l) {
   return 'PACK_' + l.id
 }
 function step(g, live = true) {
+  if (g.race?.finished || (g.race && g.t >= raceTicks)) return
   g.t++
   if (!g.lesson && (!g.level || g.t === g.nextLevel)) updateLevel(g)
   if (g.duo && g.duo.end < g.t) g.duo = null
@@ -889,15 +955,17 @@ function step(g, live = true) {
   if (g.heat <= 60) g.lock = false
   if (g.lock) g.hot++
   for (let k in g.events) if (g.events[k] <= g.t) delete g.events[k]
-  let schedule = g.lesson
-    ? []
-    : g.practice
-      ? [{ event: 'jamA', atSecond: 60 }]
-      : g.quick
-        ? R.progression.quickEvents
-        : R.shifts[g.shift - 1].events
+  let schedule = g.race
+    ? mission(g).events
+    : g.lesson
+      ? []
+      : g.practice
+        ? [{ event: 'jamA', atSecond: 60 }]
+        : g.quick
+          ? R.progression.quickEvents
+          : R.shifts[g.shift - 1].events
   for (let { atSecond, event } of schedule)
-    if (atSecond * 20 === g.t)
+    if (atSecond * 20 + (g.race ? g.levelAt : 0) === g.t)
       g.events[event] =
         g.t + (event === 'power' ? 360 : event.startsWith('jam') ? 440 : 400)
   for (let p of g.ps)
@@ -913,8 +981,9 @@ function step(g, live = true) {
       .sort((x, y) => (x.a.seq || Infinity) - (y.a.seq || Infinity))
     for (let { p, a } of actions) use(g, p, a.id, a.uid, a.mold)
   }
-  const end = g.practice ? 2400 : 3600
+  const end = g.race ? raceTicks : g.practice ? 2400 : 3600
   for (let l of g.lines) if (l.ship) close(g, l)
+  if (g.race) raceStep(g)
   if (g.lesson) {
     const next = lessonStep(g)
     if (g.lesson.role !== next.role) reset(g.ps[g.lesson.role])
@@ -923,16 +992,17 @@ function step(g, live = true) {
     return
   }
   for (let l of g.lines) {
-    if (g.t === end) {
+    if (g.t === end && !g.race) {
       l.stage = 0
       continue
     }
     if (l.stage && l.end && l.end <= g.t) close(g, l)
     if (
       !l.stage &&
+      l.next != null &&
       l.next <= g.t &&
       live &&
-      end - g.t >= R.clock.minNewOrderTime * 20
+      (g.race ? end > g.t : end - g.t >= R.clock.minNewOrderTime * 20)
     )
       open(g, l)
     let i =
@@ -965,6 +1035,8 @@ function step(g, live = true) {
   for (let p of g.ps) if (product(p) && p.idle >= 160) recall(g, p)
 }
 module.exports = {
+  raceTicks,
+  penalty,
   create,
   step,
   move,
