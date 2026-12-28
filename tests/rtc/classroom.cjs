@@ -123,19 +123,65 @@ async function test() {
   assert.equal(p1.state.g.points, h.state.g.points)
   assert.equal(list[4].state.g.points, 0)
   assert.ok(h.state.g.points > 0)
+  // No free seats. Swap the first and last students without moving either
+  // team's score, held items or role, then restore on the new team.
+  const [src, dst] = [h.state.seats[0][0], h.state.seats[7][3]]
+  const change = {
+    from: 0,
+    index: 0,
+    a: 7,
+    b: 3,
+    name: src[0],
+    number: src[5],
+    toName: dst[0],
+    toNumber: dst[5],
+  }
+  const before = h.state.list.map((v) => v.score)
+  h.act('seat', change)
+  await until(() => p1.state.a === 7 && list[31].state.a === 0)
+  assert.equal(p1.state.b, 3)
+  assert.equal(list[31].state.b, 0)
+  assert.equal(p1.state.g.points, before[7])
+  assert.equal(list[31].state.g.points, before[0])
+  assert.equal(h.state.network.online, 32)
+  assert.deepEqual(
+    h.state.list.map((v) => v.score),
+    before,
+  )
   let key = p1.auth
   p1.stop()
   let re = init()
   list[0] = re
   re.act('restore', { code, key })
   await until(() => re.state?.paused)
-  console.log('student restored')
+  assert.deepEqual([re.state.a, re.state.b], [7, 3])
+  console.log('PASS · full classroom swap, scores preserved, new seat restored')
   {
     h.act('view', { a: 1 })
     await until(() => h.state.a === 1)
   }
+  const kick = { a: 7, b: 3, name: src[0], number: src[5] }
+  const run = (op, data) =>
+    h.game.run(h.host, { serial: ++h.serial, ops: [{ op, ...data }] })
+  // A delayed kick for the previous occupant cannot target the new one.
+  run('kick', { ...kick, name: dst[0], number: dst[5] })
+  assert.ok(h.host.messages.pop().error)
+  assert.equal(h.game.clients.size, 33)
+  h.act('kick', kick)
+  await until(() => re.closed && h.state.network.online === 31)
+  assert.ok(h.host.r.teams[7].g.ps[3].bot)
+  assert.equal(h.game.connect({ op: 'restore', code, key }).r, undefined)
+  const denied = h.game.connect({ op: 'join', code, name: src[0] })
+  assert.ok(denied.messages.at(-1).kicked)
+  assert.equal(denied.r, undefined)
+  assert.equal(h.state.blocked[0], src[0])
+  assert.equal(p2.state.blocked, undefined)
+  assert.equal(h.game.clients.size, 32)
+  console.log(
+    'PASS · stale kick refused, revoked key, helper takeover, 31 still connected',
+  )
   h.act('end')
-  await until(() => list.every((p) => p.state.phase === 'result'))
+  await until(() => list.slice(1).every((p) => p.state.phase === 'result'))
   assert.equal(h.state.all.length, 8)
   console.log('result', h.state.all.length)
   h.act('close')

@@ -337,7 +337,11 @@ function snapshot(r, ws, list) {
     warn: now() - r.last >= 3300000,
     up: t.up,
   }
-  if (r.phase === 'lobby') data.readySet = true
+  if (teacher) data.blocked = (r.blocked || []).map((v) => v.name)
+  if (r.phase === 'lobby') {
+    data.readySet = true
+    data.lockSeats = !!r.lockSeats
+  }
   if (teacher || r.phase === 'lobby' || r.phase === 'result') data.list = list
   else data.total = list[a].score
   if (teacher || r.phase === 'lobby')
@@ -348,6 +352,8 @@ function snapshot(r, ws, list) {
         s.ready,
         s.open,
         s.off ? Math.floor((now() - s.off) / 1000) : 0,
+        // A public roster number for compare-and-swap, never the seat key.
+        ...(teacher ? [s.number || 0] : []),
       ]),
     )
   if (r.phase === 'result' || r.phase === 'vote') {
@@ -473,6 +479,19 @@ function enter(ws, m) {
     .normalize('NFC')
   if (!/^[가-힣A-Za-z0-9]{2,8}$/.test(name))
     return err(ws, '별명은 한글·영문·숫자 2~8자예요')
+  const pass =
+    typeof m.pass === 'string' && /^[a-f0-9-]{36}$/.test(m.pass)
+      ? m.pass
+      : undefined
+  if (
+    r.blocked?.some(
+      (v) =>
+        v.name.toLowerCase() === name.toLowerCase() ||
+        (pass && pass === v.pass) ||
+        (v.ticket && m.ticket === v.ticket),
+    )
+  )
+    return send(ws, { closed: true, kicked: true })
   if (
     r.teams.some((t) =>
       t.seats.some((s) => s.name.toLowerCase() === name.toLowerCase()),
@@ -493,8 +512,63 @@ function enter(ws, m) {
   if (!Number.isInteger(a) || !Number.isInteger(b) || !seats[a]?.[b])
     return err(ws, '빈자리를 다시 선택하세요')
   let s = r.teams[a].seats[b]
-  Object.assign(s, { name, key: token(), open: false })
+  r.admissions = (r.admissions || 0) + 1
+  Object.assign(s, {
+    name,
+    key: token(),
+    open: false,
+    pass,
+    number: r.admissions,
+  })
   attach(ws, r, s.key)
+}
+// Change who controls a station, keeping the factory, inventory, stats and
+// active jobs at that station. Never carry a movement command to a new team.
+function assignSeat(r, a, b, s) {
+  const t = r.teams[a]
+  t.seats[b] = s.name ? s : empty()
+  s.ready = false
+  s.open = false
+  const player = clients.get(s.key)
+  if (player) player.view = a
+  if (t.g) {
+    const p = t.g.ps[b]
+    p.bot = !player
+    p.auto = null
+    p.dx = p.dy = p.dash = p.ret = 0
+    p.holding = p.boost = false
+    p.queue = []
+    p.until = 0
+    if (!player) E.recall(t.g, p)
+  }
+  if (r.phase === 'vote') t.votes[b] = 0
+  dirty = true
+}
+function moveSeat(r, ws, m, loc) {
+  const host = ws.key === r.host
+  if (!host && (!loc || r.lockSeats || r.phase !== 'lobby')) return
+  const a = host ? m.from : loc.a,
+    b = host ? m.index : loc.b
+  if (![a, b, m.a, m.b].every(Number.isInteger)) return
+  const s = r.teams[a]?.seats[b],
+    d = r.teams[m.a]?.seats[m.b]
+  if (!s?.name || !d || s === d) return
+  if (!host && d.name) return
+  if (
+    host &&
+    (!matchesSeat(s, m.name, m.number) || !matchesSeat(d, m.toName, m.toNumber))
+  )
+    return err(ws, '자리가 바뀌었어요. 학생을 다시 선택하세요.')
+  if (
+    r.phase !== 'lobby' &&
+    (r.phase === 'result' || !r.teams[a].active || !r.teams[m.a].active)
+  )
+    return err(ws, '경기 중에는 참가 모둠 사이에서만 옮길 수 있어요.')
+  assignSeat(r, a, b, d)
+  assignSeat(r, m.a, m.b, s)
+}
+function matchesSeat(s, name, number) {
+  return s && s.name === name && (s.number || 0) === number
 }
 function handle(ws, m) {
   let r = ws.r
@@ -509,13 +583,31 @@ function handle(ws, m) {
     if (host || r.mode === 'practice') closeRoom(r)
     else {
       detach(ws)
-      Object.assign(loc.s, empty(), { key: null })
+      r.teams[loc.a].seats[loc.b] = empty()
       send(ws, { closed: true })
     }
     return
   }
+  if (!host && m.place !== undefined && m.place !== loc?.a * 4 + loc?.b) return
+  if (op === 'seat') return moveSeat(r, ws, m, loc)
   if (host) {
     r.last = now()
+    if (op === 'lockSeats' && r.phase === 'lobby') r.lockSeats = !!m.lock
+    if (op === 'unblock')
+      r.blocked = (r.blocked || []).filter((v) => v.name !== m.name)
+    if (op === 'kick' && Number.isInteger(m.a) && Number.isInteger(m.b)) {
+      const s = r.teams[m.a]?.seats[m.b]
+      if (!s?.name || !matchesSeat(s, m.name, m.number))
+        return err(ws, '학생이 바뀌었어요. 다시 선택하세요.')
+      const student = clients.get(s.key)
+      if (student) {
+        send(student, { closed: true, kicked: true })
+        detach(student)
+      }
+      r.blocked ??= []
+      r.blocked.push({ name: s.name, pass: s.pass, ticket: s.ticket })
+      assignSeat(r, m.a, m.b, empty())
+    }
     if (op === 'close') return closeRoom(r)
     if (op === 'view' && Number.isInteger(m.a) && r.teams[m.a]) ws.view = m.a
     if (op === 'start' && r.phase === 'lobby') {
@@ -536,7 +628,7 @@ function handle(ws, m) {
     }
     if (op === 'release' && Number.isInteger(m.a) && Number.isInteger(m.b)) {
       let s = r.teams[m.a]?.seats[m.b]
-      if (s && !live(s) && s.name === m.name)
+      if (s && !live(s) && matchesSeat(s, m.name, m.number))
         r.teams[m.a].seats[m.b] = { ...empty(), open: !!m.open }
     }
     if (op === 'again' && r.phase === 'result') {
@@ -561,19 +653,6 @@ function handle(ws, m) {
       if (op === 'end') settle(r, true)
     }
     dirty = true
-  }
-  if (op === 'seat' && r.phase === 'lobby') {
-    let a = host ? m.from : loc.a,
-      b = host ? m.index : loc.b
-    if (![a, b, m.a, m.b].every(Number.isInteger)) return
-    let s = r.teams[a]?.seats[b],
-      d = r.teams[m.a]?.seats[m.b]
-    if (s?.name && d && !d.name) {
-      s.ready = false
-      r.teams[m.a].seats[m.b] = s
-      r.teams[a].seats[b] = empty()
-    }
-    return
   }
   if (host || !loc) return
   let { s, t, p, b } = loc,

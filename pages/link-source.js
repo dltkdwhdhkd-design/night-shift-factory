@@ -80,7 +80,7 @@ return class FactoryLink {
     this.sample = null
     clearTimeout(this.fetchResult)
     clearInterval(this.readyRetry)
-    this.readyValue = this.desiredReady = undefined
+    this.place = this.readyValue = this.desiredReady = undefined
     if (this.record && !this.record.closing) this.record.stopped = true
     this.record =
       this.cloud =
@@ -145,6 +145,8 @@ return class FactoryLink {
       if (['resume', 'start', 'again', 'end'].includes(m.op))
         this.autoPaused = false
       this.flush()
+      if (['seat', 'kick', 'release', 'lockSeats', 'unblock'].includes(m.op))
+        this.backup()
       return
     }
     if (this.channel?.open && this.joined) {
@@ -644,6 +646,11 @@ return class FactoryLink {
           this.busy = false
         }
         if (msg.closed || msg.replaced) {
+          if (msg.kicked) {
+            try {
+              sessionStorage.removeItem(pendingSeat)
+            } catch {}
+          }
           this.teardown()
           this.message(msg)
           return
@@ -669,6 +676,13 @@ return class FactoryLink {
         }
         if (msg.choices && this.pending.op !== 'lookup') return
         if (msg.phase) {
+          const place = msg.a * 4 + msg.b
+          if (this.place !== undefined && this.place !== place) {
+            clearInterval(this.readyRetry)
+            this.desiredReady = undefined
+            this.lastMove = this.motion = this.teamMotion = null
+          }
+          this.place = place
           this.confirmed = true
           if (
             typeof document !== 'undefined' &&
@@ -737,18 +751,14 @@ return class FactoryLink {
       if (!current() || this.channel || requested) return
       requested = true
       if (!seoul) return backup()
-      // An interrupted student can reclaim their own lease even with four
-      // seats in use. Each connection still negotiates a fresh key.
-      let id = this.lease?.code === m.code ? this.lease.id : ID()
-      if (m.op === 'restore') {
+      // A new admission after removal can reuse this tab's relay lane,
+      // even after reload. The lane grants no seat or restore permissions.
+      let previous = this.lease
+      if (previous?.code !== m.code)
         try {
-          const previous =
-            this.lease?.code === m.code
-              ? this.lease
-              : JSON.parse(sessionStorage.getItem('ns-seoul'))
-          if (previous?.code === m.code && previous?.id) id = previous.id
+          previous = JSON.parse(sessionStorage.getItem('ns-seoul'))
         } catch {}
-      }
+      const id = previous?.code === m.code && previous.id ? previous.id : ID()
       this.lease = { id, code: m.code }
       this.notify('서울 중계 서버로 교사에게 연결하고 있어요…')
       this.cloudDelay = setTimeout(backup, attempt ? 100 : 850)
@@ -888,6 +898,13 @@ return class FactoryLink {
         } else client.lastSnapshot = null
         if (conn.relay) conn.send(m, !!changed && m.phase === 'work')
         else conn.send(m)
+        if (m.kicked)
+          setTimeout(
+            () => {
+              if (this.links.delete(conn)) conn.close()
+            },
+            conn.relay ? 2200 : 200,
+          )
       }
     }
     if (partial) return

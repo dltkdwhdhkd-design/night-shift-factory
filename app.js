@@ -33,7 +33,12 @@ let ws,
   choices = [],
   oldPhase = ''
 const send = (op, fields = {}) => {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ op, ...fields }))
+  // A late command from the former seat must not operate the new station.
+  const place =
+    state && !state.teacher && state.mode !== 'practice'
+      ? state.a * 4 + state.b
+      : undefined
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ op, place, ...fields }))
   else toast('연결을 기다려 주세요')
 }
 const sec = (n) => Math.ceil(n / 20),
@@ -67,6 +72,10 @@ function toast(s) {
 }
 modal.addEventListener('close', () => {
   if (!modal.open && !state) ws?.cancelPending?.()
+  if (!modal.open && state?.teacher && seatFrom && $('seatRoster')) {
+    seatFrom = null
+    render()
+  }
 })
 window.addEventListener('pageshow', (event) => {
   if (event.persisted && ws?.readyState === 3) location.reload()
@@ -927,7 +936,22 @@ function lookup() {
   send('lookup', { code: $('code').value })
 }
 function enter(a, b) {
-  send('join', { a, b, code: $('code').value, name: $('nick').value })
+  const code = $('code').value
+  // A random pass for this room only, independent of the student's name.
+  // Older or storage-restricted clients can still join by nickname.
+  let pass
+  try {
+    const recent = JSON.parse(
+      localStorage.getItem('ns-room-pass') || '[]',
+    ).filter((v) => Date.now() - v.at < 86400000)
+    pass = recent.find((v) => v.code === code)?.pass || crypto.randomUUID()
+    const otherRooms = recent.filter((v) => v.code !== code).slice(-15)
+    localStorage.setItem(
+      'ns-room-pass',
+      JSON.stringify([...otherRooms, { code, pass, at: Date.now() }]),
+    )
+  } catch {}
+  send('join', { a, b, code, name: $('nick').value, pass })
 }
 function recover() {
   show(
@@ -1020,6 +1044,7 @@ function connect() {
     }
     if (m.choices && modal.open) modal.querySelector('.error').hidden = true
     if (m.error) {
+      if (/복귀 권한/.test(m.error) && sessionStorage.shift) clearRoom()
       if (modal.open) return connectionMessage(m.error, true)
       if (sessionStorage.shift && /복귀 권한|방 번호/.test(m.error)) clearRoom()
       return toast(m.error)
@@ -1045,6 +1070,15 @@ function connect() {
     if (m.closed || m.replaced) {
       const lesson = state?.lesson
       clearRoom(!!m.replaced)
+      if (m.kicked) {
+        if (location.hash.startsWith('#join='))
+          history.replaceState(null, '', location.pathname + location.search)
+        return show(
+          '교사가 방에서 내보냈어요',
+          '<p>다시 참여하려면 교사에게 재입장 허용을 요청하세요.</p>' +
+            btn('확인', 'modal.close()', 'wide'),
+        )
+      }
       if (lesson) {
         const next = afterLesson
         afterLesson = null
@@ -1067,7 +1101,19 @@ function connect() {
     }
     if (m.phase) {
       if (m.mode !== 'practice') joinDraft = null
-      previous = state?.a === m.a && state?.phase === m.phase ? state.g : null
+      const moved =
+        state &&
+        !m.teacher &&
+        m.mode !== 'practice' &&
+        state.code === m.code &&
+        (state.a !== m.a || state.b !== m.b)
+      if (moved) {
+        keys = {}
+        hoverId = ''
+        modal.close()
+      }
+      previous =
+        !moved && state?.a === m.a && state?.phase === m.phase ? state.g : null
       if (previous && m.g) feedback(previous, m)
       const continuous =
         previous &&
@@ -1087,6 +1133,15 @@ function connect() {
       syncClock(m, continuous, since)
       state = m
       render()
+      if (moved)
+        toast(
+          m.a +
+            1 +
+            '모둠 · ' +
+            roles[seatRole(m, m.b)] +
+            ' 자리로 옮겼어요' +
+            (m.phase === 'lobby' ? ' · 다시 준비해 주세요' : ''),
+        )
     }
   }
 }
@@ -1132,45 +1187,211 @@ function reveal() {
   $('secret').select()
 }
 function manage() {
-  show(
-    '좌석 관리',
-    state.seats
-      .map(
-        (t, a) =>
-          '<h3>' +
-          (a + 1) +
-          '모둠</h3>' +
-          t
-            .map(
-              ([name, on, ready, open, off], b) =>
-                '<div class="row">' +
-                (b + 1) +
-                '　' +
-                (name || '도우미') +
-                ' ' +
-                (on
-                  ? '접속'
-                  : (off ? off + '초 끊김 ' : '') +
-                    btn(
-                      open ? '개방 취소' : name ? '자리 해제' : '새 입장 허용',
-                      'freeSeat(' + a + ',' + b + ')',
-                    )) +
-                '</div>',
-            )
-            .join(''),
-      )
-      .join(''),
+  if (!state?.teacher) return
+  seatFrom = null
+  show('좌석 관리', '<div id="seatRoster"></div>')
+  modal.scrollTop = 0
+  paintRoster()
+}
+function seatRole(s, b) {
+  return (b + (s.phase !== 'lobby' && s.rotate ? s.shift - 1 : 0)) % 4
+}
+function movable(s, a) {
+  return s.phase === 'lobby' || (s.phase !== 'result' && s.list[a].active)
+}
+function seatBar(s, roster) {
+  if (!seatFrom) {
+    const lobby = s.phase === 'lobby'
+    return (
+      '<div class="seatTools"><div><b>학생을 선택하세요</b><small>' +
+      (lobby
+        ? '빈자리로 이동 · 다른 학생과 교환 · 추방'
+        : s.phase === 'result'
+          ? '재경기 대기실에서 자리를 바꿀 수 있어요.'
+          : '참가 모둠끼리 자리를 바꿀 수 있어요. 도우미를 누르면 새 입장을 허용해요.') +
+      '</small></div>' +
+      (lobby
+        ? btn(
+            s.lockSeats ? '자리 잠금 해제' : '학생 자리 잠금',
+            "send('lockSeats',{lock:" + !s.lockSeats + '})',
+            s.lockSeats ? 'mint' : '',
+          )
+        : '') +
+      (!roster && s.blocked?.length
+        ? btn('추방 목록 ' + s.blocked.length, 'manage()')
+        : '') +
+      '</div>'
+    )
+  }
+  const { from, index, name, confirmKick } = seatFrom
+  const role = seatRole(s, index)
+  const canMove = movable(s, from)
+  const on = s.seats[from][index][1]
+  return (
+    '<div class="seatTools picking' +
+    (confirmKick ? ' warning' : '') +
+    '" role="status">' +
+    portrait(role) +
+    '<div><b>' +
+    (from + 1) +
+    '모둠 · ' +
+    roles[role] +
+    '　' +
+    name +
+    '</b><small>' +
+    (confirmKick
+      ? '이 방에서 추방할까요? 해당 별명과 브라우저의 재입장을 차단해요.'
+      : canMove
+        ? '빈자리를 누르면 이동하고, 다른 학생을 누르면 자리를 바꿔요.'
+        : '이 자리는 지금 옮길 수 없어요.') +
+    '</small></div>' +
+    (!on && !confirmKick
+      ? btn('자리 해제', 'freeSeat(' + from + ',' + index + ')')
+      : '') +
+    btn(confirmKick ? '돌아가기' : '선택 취소', 'cancelSeat()') +
+    btn(confirmKick ? '추방 확정' : '추방', 'kickSeat()', 'expel') +
+    '</div>'
   )
 }
+function seatButton(s, a, b, roster) {
+  const [name, on, ready, open, off] = s.seats[a][b]
+  const role = seatRole(s, b)
+  const lobby = s.phase === 'lobby'
+  const selected = s.teacher
+    ? seatFrom?.from === a && seatFrom.index === b
+    : a === s.a && b === s.b
+  const allowNew = roster && !seatFrom && !name && !lobby && movable(s, a)
+  const target =
+    seatFrom && !selected && movable(s, seatFrom.from) && movable(s, a)
+  const disabled = s.teacher
+    ? seatFrom
+      ? seatFrom.confirmKick || (!selected && !target)
+      : !name && !allowNew
+    : !!name || s.lockSeats
+  const occupant = name || (!lobby && s.list[a].active ? '도우미' : '빈자리')
+  let tag = '＋',
+    tone = 'green'
+  if (target) {
+    tag = name ? '교환' : '이동'
+    if (name) tone = 'exchange'
+  } else if (allowNew) tag = open ? '개방 취소' : '입장 허용'
+  else if (name && !on) {
+    tag = (roster && off ? off + '초 ' : '') + '끊김'
+    tone = 'offline'
+  } else if (name) tag = lobby ? (ready ? '✓ 준비' : '대기') : '접속'
+  return btn(
+    portrait(role) +
+      '<b style="color:' +
+      colors[role] +
+      '">' +
+      roles[role] +
+      '</b><strong>' +
+      occupant +
+      '</strong><span class="' +
+      tone +
+      '">' +
+      tag +
+      '</span>',
+    (allowNew ? 'freeSeat(' : 'seat(') + a + ',' + b + ')',
+    'seat' + (selected ? ' selected' : '') + (target ? ' target' : ''),
+    disabled,
+  )
+}
+function seatCards(s, roster = false) {
+  return (
+    '<div class="grid seatGrid">' +
+    s.seats
+      .map((team, a) => {
+        const count = team.filter((t) => t[1]).length
+        const status =
+          s.phase !== 'lobby' && !s.list[a].active
+            ? '미참가'
+            : '접속 ' + count + ' / 4'
+        return (
+          '<div class="card team"><h3>' +
+          (a + 1) +
+          '모둠' +
+          (s.teacher ? '<small>' + status + '</small>' : '') +
+          '</h3>' +
+          team.map((_, b) => seatButton(s, a, b, roster)).join('') +
+          '</div>'
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function paintRoster() {
+  if (!modal.open || !$('seatRoster') || !state?.teacher) return
+  const blocked = state.blocked || []
+  patch(
+    'seatRoster',
+    seatBar(state, true) +
+      (blocked.length
+        ? '<div class="blockedSeats"><b>추방 목록</b>' +
+          blocked
+            .map((name, i) =>
+              btn(
+                name + ' · 재입장 허용',
+                'allowSeat(' + i + ')',
+                '',
+                !!seatFrom,
+              ),
+            )
+            .join('') +
+          '</div>'
+        : '') +
+      seatCards(state, true),
+  )
+}
+function redrawSeats() {
+  if (modal.open && $('seatRoster')) paintRoster()
+  else render()
+}
+function cancelSeat() {
+  if (seatFrom?.confirmKick) seatFrom.confirmKick = false
+  else seatFrom = null
+  redrawSeats()
+}
+function kickSeat() {
+  if (!state.teacher || !seatFrom) return
+  if (!seatFrom.confirmKick) {
+    seatFrom.confirmKick = true
+    return redrawSeats()
+  }
+  const { from: a, index: b, name, number } = seatFrom
+  seatFrom = null
+  send('kick', { a, b, name, number })
+  redrawSeats()
+}
+function allowSeat(i) {
+  const name = state.blocked?.[i]
+  if (name && !seatFrom) send('unblock', { name })
+}
 function freeSeat(a, b) {
-  let [name, on, , open] = state.seats[a][b]
+  const [name, on, , open, , number] = state.seats[a][b]
   if (
     !on &&
     (!name || confirm(a + 1 + '모둠 ' + name + '의 복귀 권한을 취소할까요?'))
   ) {
-    send('release', { a, b, name, open: !name && !open })
-    modal.close()
+    seatFrom = null
+    send('release', { a, b, name, number, open: !name && !open })
+    redrawSeats()
   }
+}
+function seat(a, b) {
+  if (!state.teacher) return send('seat', { a, b })
+  const [name, , , , , number] = state.seats[a][b]
+  if (seatFrom?.confirmKick) return
+  if (!seatFrom) {
+    if (name) seatFrom = { from: a, index: b, name, number }
+  } else {
+    const src = seatFrom
+    seatFrom = null
+    if (src.from !== a || src.index !== b)
+      send('seat', { a, b, ...src, toName: name, toNumber: number })
+  }
+  redrawSeats()
 }
 function view(a) {
   auto = false
@@ -1207,16 +1428,6 @@ function endNow() {
 function begin() {
   let n = state.seats.flat().filter((s) => s[1] && !s[2]).length
   if (!n || confirm(n + '명이 준비 전입니다. 시작할까요?')) send('start')
-}
-function seat(a, b) {
-  if (!state.teacher) return send('seat', { a, b })
-  if (state.seats[a][b][0]) seatFrom = { from: a, index: b }
-  else if (seatFrom) {
-    send('seat', { a, b, ...seatFrom })
-    seatFrom = null
-  }
-  lastUI = ''
-  render()
 }
 function classLink() {
   const url = new URL(location.pathname, location.origin)
@@ -1370,10 +1581,13 @@ function lobby(s) {
         btn('복구 키', 'keyInfo()') +
         '<span class="sp"></span>' +
         btn('근무 시작', 'begin()', 'gold', !n) +
-        '</div><small>학생을 선택한 뒤 빈자리를 눌러 옮길 수 있어요. 빈자리는 도우미가 맡습니다.</small>'
+        '</div>' +
+        seatBar(s, false)
       : '<div class="card ready">' +
         portrait(s.b) +
         '<b>' +
+        (s.a + 1) +
+        '모둠 · ' +
         roles[s.b] +
         '</b>　' +
         help[s.b] +
@@ -1383,40 +1597,10 @@ function lobby(s) {
           'gold wide',
         ) +
         '</div>') +
-    '<div class="grid">' +
-    s.seats
-      .map(
-        (team, a) =>
-          '<div class="card team"><h3>' +
-          (a + 1) +
-          '모둠</h3>' +
-          team
-            .map(([name, on, ready], b) =>
-              btn(
-                portrait(b) +
-                  '<b style="color:' +
-                  colors[b] +
-                  '">' +
-                  roles[b] +
-                  '</b> ' +
-                  (name || '빈자리') +
-                  '<span class="green">' +
-                  (ready ? '✓ 준비' : name ? (on ? '대기' : '끊김') : '＋') +
-                  '</span>',
-                'seat(' + a + ',' + b + ')',
-                'seat ' +
-                  ((a === s.a && b === s.b) ||
-                  (seatFrom?.from === a && seatFrom.index === b)
-                    ? 'selected'
-                    : ''),
-                !s.teacher && !!name,
-              ),
-            )
-            .join('') +
-          '</div>',
-      )
-      .join('') +
-    '</div>'
+    (!s.teacher && s.lockSeats
+      ? '<small>교사가 자리를 고정했어요. 이동이 필요하면 교사에게 알려 주세요.</small>'
+      : '') +
+    seatCards(s)
   )
 }
 function summary(h) {
@@ -2452,10 +2636,19 @@ function render() {
   let s = state
   if (oldPhase !== s.phase) {
     oldPhase = s.phase
+    seatFrom = null
     modal.close()
     keys = {}
     lastUI = ''
     beep(510)
+  }
+  if (s.teacher) {
+    if (seatFrom) {
+      const current = s.seats[seatFrom.from]?.[seatFrom.index]
+      if (current?.[0] !== seatFrom.name || current?.[5] !== seatFrom.number)
+        seatFrom = null
+    }
+    paintRoster()
   }
   if (s.paused || s.resume) keys = {}
   if (
