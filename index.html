@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#081836" />
     <link rel="preload" as="font" href="assets/title.woff" type="font/woff" crossorigin />
     <link rel="preload" as="image" href="assets/night.webp" />
-    <link rel="stylesheet" href="style.css?v=1db9473462" />
+    <link rel="stylesheet" href="style.css?v=954edcfcd2" />
   </head>
   <body>
     <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
@@ -79,10 +79,17 @@
         <div id="overlay" hidden></div>
       </div>
       <div id="bottom"></div>
+      <div id="manual">
+        <div id="stick" aria-label="이동 조이스틱" role="group">
+          <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+          <span>이동</span>
+        </div>
+        <button id="operate" type="button" onclick="operate()"><b>사용</b><small></small></button>
+      </div>
     </main>
     <dialog id="modal"></dialog>
     <div id="toast" hidden></div>
-    <script src="art.js?v=ef90078d3f"></script>
-    <script src="peerjs.min.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="link.js?v=97940a7635"></script><script src="app.js?v=f95877ef6f"></script>
+    <script src="art.js?v=78d07a0836"></script>
+    <script src="peerjs.min.js"></script><script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="link.js?v=b9d928e9fa"></script><script src="app.js?v=17bd1bb577"></script>
   </body>
 </html>

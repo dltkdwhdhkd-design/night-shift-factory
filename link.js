@@ -1608,9 +1608,8 @@ function goal(g, p) {
     }
   }
 }
-function go(g, p, id, uid) {
-  if (!Object.hasOwn(devices, id)) return
-  // Duplicate taps must not restart a charge, repair or packing job.
+function routeHelper(g, p, id, uid) {
+  if (!p.bot || !Object.hasOwn(devices, id)) return
   if (p.job?.id === id || (p.auto?.id === id && p.auto.uid === uid)) return
   p.auto = { id, uid, route: path(p, id) }
   p.dx = p.dy = 0
@@ -1642,24 +1641,14 @@ function move(g, p) {
     p.holding = id === 'return'
     if (!id || p.holding) p.auto = null
     else if (p.auto?.id !== id || p.auto.uid !== line(g, id)?.uid)
-      go(g, p, id, line(g, id)?.uid)
+      routeHelper(g, p, id, line(g, id)?.uid)
   }
   let dx = p.dx,
     dy = p.dy,
     speed = ((g.up.includes(1) ? 4.6 : 4) * (p.bot ? 0.85 : 1)) / 20
   let oily = () => ['oilW', 'oilE'].some((k) => g.events[k] && oil(p, k))
-  if (p.auto && !p.bot) {
-    let id = p.auto.id,
-      l = line(g, id)
-    if (
-      (l && p.auto.uid !== l.uid) ||
-      busy(g, id) ||
-      (id.startsWith('PRESS') && l.stage === 2)
-    ) {
-      p.auto = null
-      message(g, p, '대상이 바뀌었어요')
-    }
-  }
+  // Discard legacy routes on restored seats. Humans only move with input.
+  if (!p.bot) p.auto = null
   if (p.auto) {
     let { route, id, uid } = p.auto
     if (reach(p, id)) {
@@ -1684,6 +1673,19 @@ function move(g, p) {
         route.shift()
       if (!route.length) p.auto = null
       else {
+        // Keep helpers at walking speed across collinear cell centres.
+        // At a corner the exact waypoint still matters for collision.
+        if (
+          route.length > 1 &&
+          Math.hypot(route[0][0] - p.x, route[0][1] - p.y) < speed
+        ) {
+          const [[x, y], [nx, ny]] = route
+          if (
+            (x === nx && Math.abs(x - p.x) < 0.001) ||
+            (y === ny && Math.abs(y - p.y) < 0.001)
+          )
+            route.shift()
+        }
         dx = route[0][0] - p.x
         dy = route[0][1] - p.y
         speed = Math.min(speed, Math.hypot(dx, dy))
@@ -1838,7 +1840,9 @@ function step(g, live = true) {
   if (g.race) raceStep(g)
   if (g.lesson) {
     const next = lessonStep(g)
-    if (g.lesson.role !== next.role) reset(g.ps[g.lesson.role])
+    const worker = g.ps[g.lesson.role]
+    if (worker.job || next.step === 6) worker.dx = worker.dy = 0
+    if (g.lesson.role !== next.role) reset(worker)
     g.lesson = next
     // No deadlines, additional orders, incidents or automatic product returns.
     return
@@ -1899,7 +1903,6 @@ return  {
   reset,
   recall,
   target,
-  go,
   line,
   hint,
   goal,
@@ -2262,7 +2265,11 @@ function snapshot(r, ws, list) {
         auto: p.auto?.id,
         ...(b === p.i
           ? {
-              target: E.target(g, p),
+              target: g.lesson
+                ? g.lesson.id && E.reach(p, g.lesson.id)
+                  ? g.lesson.id
+                  : undefined
+                : E.target(g, p),
               cd: p.cd,
               ret: p.ret,
               ping: p.ping || undefined,
@@ -2537,12 +2544,12 @@ function handle(ws, m) {
   if (host || !loc) return
   let { s, t, p, b } = loc,
     g = t.g
-  if (r.lesson) {
+  if (r.lesson && op !== 'move') {
     if (op === 'restartLesson') return start(r)
     if (r.phase !== 'work' || r.paused || !g.lesson.id || p.job || p.auto)
       return
     if (
-      !['go', 'use'].includes(op) ||
+      op !== 'use' ||
       m.id !== g.lesson.id ||
       m.mold ||
       m.step !== g.lesson.step ||
@@ -2567,6 +2574,8 @@ function handle(ws, m) {
     t.votes[b] = m.n
   if (r.phase !== 'work' || !p || g.race?.finished) return
   if (op === 'move') {
+    // Stay beside the machine through a guided job or timing exercise.
+    if (g.lesson && (p.job || g.lesson.step === 6)) return
     p.dx = [1, -1].includes(m.x) ? m.x : 0
     p.dy = [1, -1].includes(m.y) ? m.y : 0
     p.moveAt = now()
@@ -2590,11 +2599,7 @@ function handle(ws, m) {
       p.ping = 40
     }
   }
-  if (
-    ['go', 'use'].includes(op) &&
-    Number.isSafeInteger(m.seq) &&
-    m.seq > ws.seq
-  ) {
+  if (op === 'use' && Number.isSafeInteger(m.seq) && m.seq > ws.seq) {
     ws.seq = m.seq
     if (
       typeof m.id !== 'string' ||
@@ -2602,10 +2607,7 @@ function handle(ws, m) {
       m.uid !== E.line(g, m.id)?.uid
     )
       return
-    if (op === 'go') {
-      if (m.id.startsWith('PRESS') && E.line(g, m.id)?.stage === 2) return
-      E.go(g, p, m.id, m.uid)
-    } else if (p.queue.length < 4) {
+    if (p.queue.length < 4 && E.reach(p, m.id)) {
       p.auto = null
       p.lag = r.mode === 'practice' ? 0 : ws.lag
       p.queue.push({
@@ -2693,7 +2695,7 @@ function output(ws, list) {
       const ps = r.teams[m.a].g.ps
       if (!m.teacher) {
         const p = ps[m.b]
-        m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+        m.nav = [ws.trace || 0, p.dx, p.dy]
       }
       // Only this team. Waypoints are tile indices, not a list of every
       // rendered position. One cell is 48 pixels, the grid is 24 cells wide.
@@ -2806,7 +2808,6 @@ class MotionPath {
       moving: !!(dx || dy),
       dx,
       dy,
-      pending: this.waiting?.id,
     }
   }
 }
@@ -2821,7 +2822,7 @@ class LocalMotion extends MotionPath {
     this.clock = new MotionClock()
   }
   input(m) {
-    if (!this.state || !['go', 'use', 'move', 'dash'].includes(m.op)) return
+    if (!this.state || !['use', 'move', 'dash'].includes(m.op)) return
     const { g, b } = this.state
     const point = this.sample(performance.now()) || g.ps[b]
     const axis = m.op === 'move' ? [m.x, m.y, !!m.blur].join('/') : null
@@ -2829,9 +2830,8 @@ class LocalMotion extends MotionPath {
     this.axis = axis
     const at = performance.now()
     m.trace = ++this.serial
-    this.waiting = { at, trace: m.trace, id: m.op === 'go' ? m.id : null }
+    this.waiting = { at, trace: m.trace }
     const p = this.copy(point.x, point.y)
-    if (m.op === 'go') E.go(g, p, m.id, m.uid)
     if (m.op === 'move') {
       p.dx = m.x
       p.dy = m.y
@@ -2853,7 +2853,7 @@ class LocalMotion extends MotionPath {
       this.waiting = this.samples = this.axis = null
     }
     this.state = s
-    const [trace, dx, dy, route] = s.nav
+    const [trace, dx, dy] = s.nav
     const drift = this.clock.drift(s.g.t, now)
     const p = s.g.ps[s.b]
     if (this.waiting) {
@@ -2874,13 +2874,6 @@ class LocalMotion extends MotionPath {
     const player = this.copy(p.x, p.y)
     player.dx = dx
     player.dy = dy
-    if (p.auto && Array.isArray(route) && Object.hasOwn(E.devices, p.auto)) {
-      player.auto = {
-        id: p.auto,
-        uid: E.line(s.g, p.auto)?.uid,
-        route: route.slice(),
-      }
-    }
     this.plan(player, now, Math.max(0, this.rtt + drift), current)
   }
 }
@@ -3168,7 +3161,6 @@ class RelayChannel {
         'lookup',
         'restore',
         'ready',
-        'go',
         'use',
         'vote',
         'leave',
@@ -4285,7 +4277,7 @@ return class FactoryLink {
             const axis = [m.x, m.y, !!m.blur].join('/')
             if (axis !== client.axis) client.fast = true
             client.axis = axis
-          } else if (['go', 'use', 'dash', 'return', 'ping'].includes(m.op)) {
+          } else if (['use', 'dash', 'return', 'ping'].includes(m.op)) {
             client.fast = true
             client.axis = null
           }

@@ -48,7 +48,7 @@ function portrait(i) {
   return '<i class="avatar role' + i + '" aria-hidden="true"></i>'
 }
 const help = [
-  '왼쪽 판재와 기어를 차례로 집고 A 투입구를 누르세요.',
+  '판재와 기어를 집고 A 투입구 옆에서 사용하세요.',
   'A 프레스를 가동하고 아래 바늘이 초록색에 오면 누르세요.',
   '충전에서 팩을 만들고 A 전원에 연결하세요.',
   '일반 상자를 A 포장대에 놓고 제품 도착 후 포장하세요.',
@@ -98,9 +98,8 @@ function connectionMessage(message, failed = false) {
   el.textContent = message
   el.scrollIntoView({ block: 'nearest' })
 }
-function show(title, html, keepRoute = false) {
-  if (keepRoute && state?.g?.ps[state.b]?.auto) keys = {}
-  else release()
+function show(title, html) {
+  release()
   modal.innerHTML =
     btn('×', 'modal.close()', 'x') +
     '<h2>' +
@@ -192,7 +191,7 @@ function sound() {
 // previous one has actually finished, including all walking and machine time.
 const handoff = [0, 2, 1, 3]
 const training = [
-  ['판재 줍기', '왼쪽 판재를 누르면 흰 고양이가 직접 걸어가요.'],
+  ['판재 줍기', '왼쪽 위 판재 옆으로 직접 이동하세요.'],
   ['기어 줍기', '운반 담당은 재료 두 개를 한 번에 들어요. 기어도 챙기세요.'],
   ['A 투입구에 넣기', '초록색 A 투입구에 판재와 기어를 함께 넣으세요.'],
   ['충전팩 만들기', '이제 정비 토끼 차례예요. 중앙 충전기에서 팩을 만드세요.'],
@@ -232,7 +231,7 @@ function exitLesson(next = null) {
 function lessonMenu() {
   show(
     '튜토리얼',
-    '<p>시간 제한 없이 네 역할을 바꿔 맡으며 오리 한 개를 완성하세요. 노란 표시가 있는 설비나 아래 작업 버튼을 누르면 됩니다.</p>' +
+    '<p>시간 제한 없이 네 역할을 바꿔 맡으며 오리 한 개를 완성하세요. 조이스틱이나 방향키로 노란 설비 옆까지 이동하고, 멈춘 뒤 사용 버튼이나 Space를 누르세요.</p>' +
       btn('계속하기', 'modal.close()', 'gold wide') +
       btn('처음부터 다시', "modal.close();send('restartLesson')", 'wide') +
       btn('메인으로', 'exitLesson()', 'wide'),
@@ -251,13 +250,17 @@ function lessonTask(g, p) {
   const label = training[step][0]
   let help = training[step][1]
   let wait = ''
-  if (p.auto) wait = '이동 중'
-  else if (p.job) wait = id === 'GEN' ? '충전 중' : '포장 중'
+  if (step === 0)
+    help = touchMode()
+      ? '왼쪽 조이스틱으로 판재 옆까지 이동한 뒤 오른쪽 사용을 눌러요.'
+      : '방향키로 왼쪽 위 판재 옆까지 걸어간 뒤 Space를 눌러요.'
+  if (p.job) wait = id === 'GEN' ? '충전 중' : '포장 중'
   else if (step === 6 && g.lines[0].progress < 28) wait = '초록 구간을 기다려요'
   else if (step === 9 && g.lines[0].stage < 4) {
     wait = '오리가 오는 중'
     help = '오리가 벨트를 타고 도착하면 포장할 수 있어요.'
   }
+  if (!wait && id && p.target !== id) wait = '설비 옆으로 이동'
   return { id, step, label, help, wait }
 }
 function doLesson(id) {
@@ -267,7 +270,10 @@ function doLesson(id) {
     goal = lessonTask(g, p)
   if (!goal.id) return
   if (goal.wait) {
-    if (goal.step === 6) toast('조금만 더! 바늘이 초록 구간에 오면 눌러요.')
+    if (!p.job && p.target !== goal.id)
+      toast('노란 설비 옆까지 직접 이동하세요')
+    else if (goal.step === 6)
+      toast('조금만 더! 바늘이 초록 구간에 오면 눌러요.')
     return
   }
   if (id && id !== goal.id) {
@@ -275,7 +281,7 @@ function doLesson(id) {
     return
   }
   $('toast').hidden = true
-  command(goal.step === 6 ? 'use' : 'go', goal.id)
+  command('use', goal.id)
 }
 function lessonPlay(s) {
   const g = s.g,
@@ -358,7 +364,7 @@ function lessonPlay(s) {
           (p.job ? ' ' + pct + '%' : '') +
           '</button>') +
       '</div>' +
-      '<div class="lesson-hint">노란 설비나 작업 버튼을 누르세요. <span>Space 키로도 진행할 수 있어요.</span></div>',
+      '<div class="lesson-hint">노란 설비 옆으로 이동 → 멈춰서 사용 <span>방향키로 이동하고 Space로 작업하세요.</span></div>',
   )
 }
 function lessonResult(s) {
@@ -592,7 +598,7 @@ function watchRacer(i) {
 }
 function liveStandings() {
   if (!state?.race) return
-  show('타임어택 · 실시간 순위', '<div id="raceBoard"></div>', true)
+  show('타임어택 · 실시간 순위', '<div id="raceBoard"></div>')
   renderStandings(state, raceRows(state))
 }
 function renderStandings(s, rows) {
@@ -836,13 +842,13 @@ function guide() {
       (state?.mode === 'race'
         ? raceRules()
         : '<p>① A에서 오리를 만드세요. ② 로봇은 회로, 비행기는 날개를 조립하세요. ③ 자동차와 기관차는 부품 두 개를 순서대로 조립하세요. 금형 3·4번은 포장 후 검수가 필요해요. ④ 로켓은 충전팩 두 개가 필요해요. A와 B에서 하나씩 12초 안에 연달아 출고하면 묶음 보너스 60점!</p>') +
-      '<div class="divider"></div><p>설비 또는 하단의 추천 작업을 누르면 이동과 사용이 가능합니다. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
+      '<div class="divider"></div><p>조이스틱이나 방향키로 설비 옆까지 이동하세요. 흰 테두리가 생기면 멈춘 뒤 사용 버튼이나 Space를 누르세요. 가까운 설비를 직접 눌러도 됩니다. 노란 표시는 다음 작업 힌트예요. 주문표를 누르면 해당 작업에 도움을 요청해요. 남은 시간이 15초 이하면 주황색, 8초 이하면 빨간색으로 바뀌어요. 휴대폰에서는 가로 모드가 편합니다. 반납은 버튼을 0.7초 누르세요. 정밀 입력은 가동한 사람이 프레스 앞에서 직접 누르세요.</p><p>WASD / 방향키 이동 · Space 작업 / 취소<br>1~4 금형 선택 · Shift 돌진 · R 0.7초 반납<br>Q 도움 · Tab 제조법 · Esc 설정</p>' +
       recipes(),
   )
 }
 function recipes() {
   return (
-    '<p>가공 후 레일이 멈추면 빛나는 조립대를 누르세요. 빈손인 동료도 도와줄 수 있어요.</p><table class="recipe-book"><tr><th>금형</th><th>완구</th><th>원료 · 조립 순서</th><th>상자</th></tr>' +
+    '<p>가공 후 레일이 멈추면 빛나는 조립대 옆으로 가서 사용하세요. 빈손인 동료도 도와줄 수 있어요.</p><table class="recipe-book"><tr><th>금형</th><th>완구</th><th>원료 · 조립 순서</th><th>상자</th></tr>' +
     rules.recipes
       .map(
         (r) =>
@@ -964,6 +970,7 @@ function clearRoom(keep = false) {
     sessionStorage.removeItem('shift')
   }
   state = null
+  resetInput()
   hoverId = ''
   $('toast').hidden = true
   previous = null
@@ -1093,6 +1100,7 @@ function connect() {
     }
     if (m.phase) {
       if (m.mode !== 'practice') joinDraft = null
+      if (m.lesson && state?.b !== m.b) resetInput()
       const moved =
         state &&
         !m.teacher &&
@@ -1100,7 +1108,7 @@ function connect() {
         state.code === m.code &&
         (state.a !== m.a || state.b !== m.b)
       if (moved) {
-        keys = {}
+        resetInput()
         hoverId = ''
         modal.close()
       }
@@ -1571,6 +1579,11 @@ function lobby(s) {
         roles[s.b] +
         '</b>　' +
         help[s.b] +
+        '<p>' +
+        (touchMode()
+          ? '왼쪽 조이스틱으로 설비 옆까지 이동하고, 손을 뗀 뒤 오른쪽 사용을 누르세요.'
+          : '방향키나 WASD로 설비 옆까지 이동하고, 멈춘 뒤 Space를 누르세요.') +
+        '</p>' +
         btn(
           s.seats[s.a][s.b][2] ? '준비 취소' : '준비 완료',
           "send('ready')",
@@ -2060,7 +2073,6 @@ function task(g, p) {
         Math.ceil(100 * (1 - p.job.left / p.job.total)) +
         '%',
     )
-  if (p.auto) return tip(p.auto, machineNames[p.auto] + ' 이동 중')
   if ((h === 'A' || h === 'B') && lines.find((l) => l.id === h)?.scan)
     return tip('SCAN', '오른쪽 아래 검수대를 먼저 거치세요')
   if (h === 'A' || h === 'B')
@@ -2097,7 +2109,7 @@ function task(g, p) {
       if (need.length && p.h.length < (p.role === 0 ? 2 : 1))
         return tip(
           need[0],
-          l.id + ' 주문 · ' + goods[need[0]] + ' 창고를 클릭하세요',
+          l.id + ' 주문 · ' + goods[need[0]] + ' 창고에서 가져오세요',
         )
       return tip('IN_' + l.id, l.id + ' 투입구에 원료를 넣으세요')
     }
@@ -2126,7 +2138,7 @@ function task(g, p) {
     !g.ps.some((v) => v.job?.id === 'COOL' || v.auto === 'COOL') &&
     (g.lock || (g.heat >= 70 && (p.role === 2 || g.practice)))
   )
-    return tip('COOL', '냉각 팬을 눌러 열을 40 낮추세요')
+    return tip('COOL', '냉각기에서 열을 40 낮추세요')
   if (p.role === 2 || g.practice) {
     for (let l of g.lines)
       if (
@@ -2135,7 +2147,7 @@ function task(g, p) {
           (v) => v.job?.id === 'FIX_' + l.id || v.auto === 'FIX_' + l.id,
         )
       )
-        return tip('FIX_' + l.id, l.id + ' 벨트의 빨간 표시를 클릭하세요')
+        return tip('FIX_' + l.id, l.id + ' 벨트의 빨간 표시 옆에서 수리하세요')
     for (let k of ['oilW', 'oilE'])
       if (g.events[k] && !g.ps.some((v) => v.job?.id === k || v.auto === k))
         return tip(k, '기름을 청소하세요')
@@ -2168,10 +2180,7 @@ function task(g, p) {
       (l) => !l.feed && !l.need.length && l.power && l.m === moldFor(l),
     )
     if (ready && !g.lock && !g.events.power)
-      return tip(
-        'PRESS_' + ready.id,
-        ready.id + ' 프레스 준비 완료 · 눌러서 가동',
-      )
+      return tip('PRESS_' + ready.id, ready.id + ' 프레스 옆에서 가동하세요')
     const change = open.find((l) => l.m !== moldFor(l))
     if (change) return changeMold(change)
   }
@@ -2189,7 +2198,7 @@ function task(g, p) {
     if (l)
       return tip(
         'PACK_' + l.id,
-        l.id + ' 포장대를 눌러 ' + (l.stage === 5 ? '제품 수령' : '포장 시작'),
+        l.id + ' 포장대에서 ' + (l.stage === 5 ? '제품 수령' : '포장 시작'),
       )
     l = lines.find((l) => !l.box)
     if (l)
@@ -2252,9 +2261,8 @@ function task(g, p) {
 }
 function advice(g, p) {
   const next = task(g, p)
-  if (next.id?.startsWith('FIT') && !p.auto)
-    return badge('mod' + next.id[3]) + next.msg
-  return (p.auto || p.job || p.recall <= 60 ? null : p.msg) || next.msg
+  if (next.id?.startsWith('FIT')) return badge('mod' + next.id[3]) + next.msg
+  return (p.job || p.recall <= 60 ? null : p.msg) || next.msg
 }
 function patch(id, html) {
   let root = $(id)
@@ -2289,20 +2297,6 @@ function patch(id, html) {
     while (a.childNodes.length > b.childNodes.length) a.lastChild.remove()
   }
   sync(root, temp.content)
-}
-function quickUse() {
-  if (!active()) return
-  const g = state.g,
-    p = g.ps[state.b],
-    dest = task(g, p).id
-  if (!dest || p.job || p.auto) return
-  const l = g.lines.find((l) => 'PRESS_' + l.id === dest)
-  if (l?.stage === 2) return command('use', dest)
-  if (l && p.target === dest) {
-    const mold = rules.recipes.find((r) => r.id === l.toy).mold
-    if (mold !== l.m) return action(mold)
-  }
-  command('go', dest)
 }
 function play(s) {
   $('play').classList.toggle('racing', s.mode === 'race')
@@ -2453,7 +2447,7 @@ function play(s) {
               (g.level >= 3
                 ? [
                     '원료 세 개는 두 번에 나눠 운반하세요',
-                    '가공 후 빛나는 부품을 순서대로 누르세요',
+                    '가공 후 표시된 조립대를 순서대로 찾아가세요',
                     g.level === 4
                       ? '로켓은 팩 두 개! 과열도 확인하세요'
                       : '충전팩을 나르고 열을 식히세요',
@@ -2541,7 +2535,7 @@ function play(s) {
               .map(([t, v]) => '<small>' + clock(t) + '</small> ' + v)
               .join('<br>')
           : '첫 출고를 기다리는 중') +
-        '</p><div class="divider"></div><b>조작 안내</b><p>클릭　이동과 작업<br>WASD　이동<br>Space　사용<br>Shift　돌진 ' +
+        '</p><div class="divider"></div><b>조작 안내</b><p>방향키 / WASD　이동<br>Space　옆 설비 사용<br>Shift　돌진 ' +
         (p.cd ? sec(p.cd) + '초' : '') +
         '<br>R 유지　반납<br>Q　도움 요청</p>' +
         s.up.map((n) => '<small>' + upgrades[n] + '</small>').join('<br>'),
@@ -2553,7 +2547,6 @@ function play(s) {
     const l =
       !g.events.power &&
       !p.job &&
-      !p.auto &&
       g.lines.find(
         (l) =>
           l.stage === 2 &&
@@ -2577,13 +2570,11 @@ function play(s) {
         '</span>' +
         (l
           ? precisionMeter(l, p)
-          : '<button class="tip' +
+          : '<span class="tip hintText' +
             (p.recall <= 60 ? ' recall' : '') +
-            '" onclick="quickUse()" ' +
-            (!task(g, p).id || p.job || p.auto ? 'disabled' : '') +
-            '>' +
+            '">' +
             advice(g, p) +
-            '</button>') +
+            '</span>') +
         '<span class="sp"></span><span class="mold-title">금형</span>' +
         [1, 2, 3, 4]
           .map((n) =>
@@ -2595,7 +2586,12 @@ function play(s) {
             ),
           )
           .join('') +
-        btn(p.job ? '취소' : l ? '정밀' : '사용', 'action()', 'gold') +
+        btn(
+          p.job ? '취소' : l ? '정밀' : '사용',
+          'action()',
+          'gold useKey',
+          !p.target && !p.job,
+        ) +
         '<button class="return" onpointerdown="returnStart(event)" onlostpointercapture="returnStop()">반납</button>',
     )
   } else
@@ -2618,7 +2614,7 @@ function render() {
     oldPhase = s.phase
     seatFrom = null
     modal.close()
-    keys = {}
+    resetInput()
     lastUI = ''
     beep(510)
   }
@@ -2630,7 +2626,12 @@ function render() {
     }
     paintRoster()
   }
-  if (s.paused || s.resume) keys = {}
+  if (
+    s.paused ||
+    s.resume ||
+    (s.lesson && (s.g?.ps[s.b]?.job || s.g?.lesson?.step === 6))
+  )
+    resetInput()
   if (
     s.teacher &&
     auto &&
@@ -2648,6 +2649,7 @@ function render() {
   $('room').hidden = playing
   if (playing) {
     play(s)
+    paintControls(s)
     if (s.g && !s.teacher)
       paintPrecision(s.g, displayTick(s.g, performance.now()))
     return
@@ -2723,9 +2725,14 @@ $('factory').onclick = (e) => {
   let id = hitMachine(e)
   if (!id) return
   if (state.lesson) return doLesson(id)
-  let l = state.g.lines.find((l) => id === 'PRESS_' + l.id)
-  if (l?.stage === 2) return command('use', id)
-  command('go', id)
+  const p = state.g.ps[state.b]
+  if (p.job) return toast('작업을 멈추려면 취소를 누르세요')
+  if (
+    p.target !== id &&
+    Math.hypot(spots[id][0] / 48 - p.x, spots[id][1] / 48 - p.y) > 1.55
+  )
+    return toast('설비 옆까지 직접 이동하세요')
+  command('use', id)
 }
 const dirs = [
   'KeyA',
@@ -2746,16 +2753,118 @@ function returnStart(e) {
 function returnStop() {
   if (active()) send('return', { down: false })
 }
+// The pad stays mounted across snapshots so pointer capture survives HUD updates.
+const stick = $('stick'),
+  knob = stick.querySelector('span'),
+  operateButton = $('operate')
+const touchDevice = matchMedia(
+  '(any-pointer: coarse), (max-width: 990px), (max-height: 550px)',
+)
+const touchMode = () => navigator.maxTouchPoints > 0 || touchDevice.matches
+const axis = { pointer: null, x: 0, y: 0 }
+function paintControls(s) {
+  const touch = !s.teacher && touchMode()
+  $('play').classList.toggle('manual', touch)
+  if (!touch) return
+  const p = s.g?.ps[s.b]
+  const precision = !!$('pressControl')
+  const busy = s.lesson && !!lessonTask(s.g, p).wait
+  const locked =
+    s.phase !== 'work' ||
+    s.paused ||
+    s.resume ||
+    (s.g?.ships === 19 && !!s.g.race)
+  const id = p?.job?.id || p?.target
+  const title = precision
+    ? '정밀'
+    : p?.job
+      ? s.lesson
+        ? '작업 중'
+        : '취소'
+      : '사용'
+  const label = precision ? '초록 구간' : id ? machineNames[id] : '설비 옆'
+  if (operateButton.firstChild.textContent !== title)
+    operateButton.firstChild.textContent = title
+  if (operateButton.lastChild.textContent !== label)
+    operateButton.lastChild.textContent = label
+  operateButton.disabled = !!(locked || busy || !id)
+  stick.classList.toggle(
+    'locked',
+    !!(locked || (s.lesson && (p.job || precision))),
+  )
+}
+function operate() {
+  if (state?.lesson) doLesson()
+  else action()
+}
+function centerStick() {
+  const id = axis.pointer
+  if (id === null) return
+  axis.pointer = null
+  axis.x = axis.y = 0
+  knob.style.transform = ''
+  stick.classList.remove('held')
+  if (stick.hasPointerCapture(id)) stick.releasePointerCapture(id)
+}
+function resetInput() {
+  keys = {}
+  centerStick()
+}
+function steer(e) {
+  if (e.pointerId !== axis.pointer) return
+  const r = stick.getBoundingClientRect(),
+    radius = r.width / 2
+  const x = (e.clientX - r.left) / radius - 1,
+    y = (e.clientY - r.top) / radius - 1
+  const length = Math.hypot(x, y)
+  const travel = (radius * 0.53) / Math.max(1, length)
+  knob.style.transform = 'translate(' + x * travel + 'px,' + y * travel + 'px)'
+  const limit = length * Math.sin(Math.PI / 8)
+  const dx = length > 0.16 && Math.abs(x) >= limit ? Math.sign(x) : 0
+  const dy = length > 0.16 && Math.abs(y) >= limit ? Math.sign(y) : 0
+  if (dx === axis.x && dy === axis.y) return
+  axis.x = dx
+  axis.y = dy
+  if (active()) move()
+}
+stick.onpointerdown = (e) => {
+  if (
+    !active() ||
+    stick.classList.contains('locked') ||
+    axis.pointer !== null ||
+    e.button !== 0
+  )
+    return
+  e.preventDefault()
+  axis.pointer = e.pointerId
+  stick.setPointerCapture(e.pointerId)
+  stick.classList.add('held')
+  steer(e)
+}
+stick.onpointermove = steer
+stick.onpointerup =
+  stick.onpointercancel =
+  stick.onlostpointercapture =
+    (e) => {
+      if (e.pointerId !== axis.pointer) return
+      centerStick()
+      if (active()) move()
+    }
+stick.oncontextmenu = (e) => e.preventDefault()
+window.addEventListener('orientationchange', () => release())
 function move(blur = false) {
-  let x = +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft),
-    y = +!!(keys.KeyS || keys.ArrowDown) - +!!(keys.KeyW || keys.ArrowUp)
+  const x =
+    axis.x ||
+    +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft)
+  const y =
+    axis.y || +!!(keys.KeyS || keys.ArrowDown) - +!!(keys.KeyW || keys.ArrowUp)
   send('move', { x, y, blur })
 }
 function release() {
-  keys = {}
-  if (active() && !state.lesson) {
+  resetInput()
+  if (active()) {
     move(true)
-    send('return', { down: false })
+    if (!state.lesson) send('return', { down: false })
   }
 }
 window.onblur = release
@@ -2771,18 +2880,12 @@ window.onkeydown = (e) => {
   if (e.code === 'Escape') return settings()
   if (!active()) return
   let k = e.code
-  if (state.lesson) {
-    if (k === 'Space') {
-      e.preventDefault()
-      if (!e.repeat) doLesson()
-    }
-    return
-  }
+  if (state.lesson && !dirs.includes(k) && k !== 'Space') return
   e.preventDefault()
   if (e.repeat) return
   keys[k] = 1
   if (dirs.includes(k)) move()
-  if (k === 'Space') action()
+  if (k === 'Space') operate()
   if (k === 'KeyQ') askHelp()
   if (k === 'KeyR') send('return', { down: true })
   if (k.startsWith('Shift')) send('dash')
@@ -2802,7 +2905,7 @@ window.onkeyup = (e) => {
   if (active() && e.code === 'KeyR') send('return', { down: false })
 }
 setInterval(() => {
-  if (active() && dirs.some((k) => keys[k])) move()
+  if (active() && (axis.x || axis.y || dirs.some((k) => keys[k]))) move()
 }, 100)
 let lastFrame = 0,
   lastInspect = 0
