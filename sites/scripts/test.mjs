@@ -74,7 +74,20 @@ await packet(teacher, { op: 'start' })
 fake += 3000
 let [, a] = await packet(teacher)
 assert.equal(a.phase, 'work')
-await packet(students[0], { op: 'go', id: 'P', seq: 1 })
+async function takePlate(input) {
+  for (const [x, y, duration] of [
+    [-1, 0, 250],
+    [0, -1, 300],
+    [0, -1, 300],
+    [0, -1, 150],
+    [0, 0, 50],
+  ]) {
+    await input({ op: 'move', x, y })
+    fake += duration
+  }
+  await input({ op: 'use', id: 'P', seq: 1 })
+}
+await takePlate((m) => packet(students[0], m))
 for (let j = 0; j < 12; j++) {
   fake += 100
   await packet(teacher)
@@ -126,7 +139,7 @@ let coach = await channel(),
   student = await channel(),
   solo = await channel()
 assert.equal((await sendTo(solo, { op: 'practice', role: 0 })).mode, 'practice')
-await sendTo(solo, { op: 'go', id: 'P', seq: 1 })
+await takePlate((m) => sendTo(solo, m))
 fake += 1500
 assert.deepEqual((await sendTo(solo)).g.ps[0].h, ['P'])
 await sendTo(coach, { op: 'create', pin: 'TEST', n: 2 })
@@ -134,7 +147,7 @@ await sendTo(student, { op: 'join', code: coach.code, name: '작업자' })
 await sendTo(coach, { op: 'start' })
 fake += 3500
 await sendTo(coach)
-await sendTo(student, { op: 'go', id: 'P', seq: 1 })
+await takePlate((m) => sendTo(student, m))
 fake += 1400
 await sendTo(coach)
 assert.deepEqual((await sendTo(student)).g.ps[0].h, ['P'])

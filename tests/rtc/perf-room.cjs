@@ -69,12 +69,12 @@ function enter(i, code) {
         if (!started) started = now
         const step = () => {
           if (process.env.TEAM && i < 4) {
-            const period = 14 + i
-            if (x.n++ % period !== 0) return
-            const side = (x.commands.length + (i === 1 ? 0 : 1)) % 2
-            const id = side ? 'G' : 'TRUCK'
-            x.commands.push([Date.now(), id])
-            act('go', { id, seq: 100000 * i + x.n })
+            const period = 11 + i
+            if (x.n++ % period === 0) {
+              const dx = (x.commands.length + 1) % 2 ? -1 : 1
+              x.commands.push([Date.now(), dx])
+            }
+            act('move', { x: x.commands.at(-1)[1], y: 0 })
             return
           }
           x.n++

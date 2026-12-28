@@ -73,7 +73,7 @@ function output(ws, list) {
       const ps = r.teams[m.a].g.ps
       if (!m.teacher) {
         const p = ps[m.b]
-        m.nav = [ws.trace || 0, p.dx, p.dy, p.auto?.route.slice(0, 6)]
+        m.nav = [ws.trace || 0, p.dx, p.dy]
       }
       // Only this team. Waypoints are tile indices, not a list of every
       // rendered position. One cell is 48 pixels, the grid is 24 cells wide.

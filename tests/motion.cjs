@@ -51,16 +51,19 @@ const motion = new Motion()
 const state = data()
 const untouched = clean(state)
 motion.update(state)
-const m = { op: 'go', id: 'TRUCK' }
-motion.input(m)
-assert.ok(m.trace)
+const rejected = { op: 'go', id: 'TRUCK' }
+motion.input(rejected)
+assert.equal(rejected.trace, undefined)
 const p = state.g.ps[0]
 now += 50
-const step = motion.sample(now)
-assert.equal(step.pending, m.id)
-assert.ok(Math.hypot(step.x - p.x, step.y - p.y) > 0)
-motion.update(state) // late frame for the previous direction
-assert.equal(motion.sample(now).pending, m.id)
+assert.equal(motion.sample(now).x, p.x)
+const m = { op: 'move', x: 1, y: 0 }
+motion.input(m)
+assert.ok(m.trace)
+now += 50
+assert.ok(motion.sample(now).x > p.x)
+motion.update(state)
+assert.ok(motion.sample(now).x > p.x)
 now += 200
 const other = { op: 'move', x: -1, y: 0 }
 motion.input(other)
@@ -74,7 +77,7 @@ assert.deepEqual(motion.sample(now + 1100), motion.sample(now + 2000))
 motion.update({ ...state, paused: true })
 assert.equal(motion.sample(now), undefined)
 motion.update(state)
-motion.input({ op: 'go', id: 'G' })
+motion.input({ op: 'move', x: 1, y: 0 })
 motion.update({ phase: 'result' })
 assert.equal(motion.sample(now), undefined)
 assert.deepEqual(clean(state), untouched)
@@ -91,6 +94,7 @@ const remote = new Team()
 const team = data()
 team.a = 0
 team.tracks = [null, [1, 0], [181, 182, 183, 184], [-1, 0]]
+team.g.ps[2].bot = true
 team.g.ps[2].auto = 'TRUCK'
 const orig = clean(team)
 remote.update(team)
@@ -134,7 +138,8 @@ function jitterWalk(auto) {
   team.a = 0
   team.viaRelay = true
   const actor = team.g.ps[1]
-  actor.bot = false
+  actor.bot = auto
+  const speed = auto ? 3.4 : 4
   actor.y = 8.5
   if (auto) actor.auto = 'TRUCK'
   const relay = new Team()
@@ -148,7 +153,7 @@ function jitterWalk(auto) {
     now = frame * (1000 / 60)
     if (next < arrivals.length && now >= next * 200 + arrivals[next]) {
       team.g.t = next * 4
-      actor.x = 3.5 + team.g.t * 0.2
+      actor.x = 3.5 + (team.g.t * speed) / 20
       const cell = Math.floor(actor.x - 0.5) + 1 + 24 * 8
       team.tracks = [
         null,
@@ -162,7 +167,7 @@ function jitterWalk(auto) {
       next++
     }
     const point = relay.sample(1, now)
-    if (before) errors.push(Math.abs((point.x - before.x) * 60 - 4) / 4)
+    if (before) errors.push(Math.abs((point.x - before.x) * 60 - speed) / speed)
     before = point
   }
   const variation = errors.reduce((s, e) => s + e, 0) / errors.length

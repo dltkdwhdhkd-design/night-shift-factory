@@ -64,7 +64,6 @@ class MotionPath {
       moving: !!(dx || dy),
       dx,
       dy,
-      pending: this.waiting?.id,
     }
   }
 }
@@ -79,7 +78,7 @@ class LocalMotion extends MotionPath {
     this.clock = new MotionClock()
   }
   input(m) {
-    if (!this.state || !['go', 'use', 'move', 'dash'].includes(m.op)) return
+    if (!this.state || !['use', 'move', 'dash'].includes(m.op)) return
     const { g, b } = this.state
     const point = this.sample(performance.now()) || g.ps[b]
     const axis = m.op === 'move' ? [m.x, m.y, !!m.blur].join('/') : null
@@ -87,9 +86,8 @@ class LocalMotion extends MotionPath {
     this.axis = axis
     const at = performance.now()
     m.trace = ++this.serial
-    this.waiting = { at, trace: m.trace, id: m.op === 'go' ? m.id : null }
+    this.waiting = { at, trace: m.trace }
     const p = this.copy(point.x, point.y)
-    if (m.op === 'go') E.go(g, p, m.id, m.uid)
     if (m.op === 'move') {
       p.dx = m.x
       p.dy = m.y
@@ -111,7 +109,7 @@ class LocalMotion extends MotionPath {
       this.waiting = this.samples = this.axis = null
     }
     this.state = s
-    const [trace, dx, dy, route] = s.nav
+    const [trace, dx, dy] = s.nav
     const drift = this.clock.drift(s.g.t, now)
     const p = s.g.ps[s.b]
     if (this.waiting) {
@@ -132,13 +130,6 @@ class LocalMotion extends MotionPath {
     const player = this.copy(p.x, p.y)
     player.dx = dx
     player.dy = dy
-    if (p.auto && Array.isArray(route) && Object.hasOwn(E.devices, p.auto)) {
-      player.auto = {
-        id: p.auto,
-        uid: E.line(s.g, p.auto)?.uid,
-        route: route.slice(),
-      }
-    }
     this.plan(player, now, Math.max(0, this.rtt + drift), current)
   }
 }

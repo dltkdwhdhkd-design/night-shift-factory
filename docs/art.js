@@ -1170,7 +1170,7 @@ function lessonSpotlight(g, mine, time) {
   const width = wide ? 120 : 79
   box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 6, ink)
   box(cx - width / 2, y - 39, width, 78, 13, 'transparent', 4, '#ffe735')
-  if (!mine.auto && !mine.job && step !== 6) {
+  if (!mine.job && step !== 6) {
     local(cx, y - 74 + bob, 1, () => {
       shape('M-9 -13H9V0H21L0 20L-21 0H-9Z', gold, 3)
       box(-6, -10, 12, 4, 2, '#fffacd')
@@ -1595,8 +1595,7 @@ function draw(g, me, frac, tick = displayTick(g, performance.now())) {
         )
     }
   const localMotion = !g.lesson && mine && ws?.motion?.sample(now)
-  let selected =
-    !g.lesson && (localMotion?.pending || hoverId || mine?.auto || mine?.target)
+  let selected = !g.lesson && (hoverId || mine?.target)
   if (selected) {
     let [x, y] = spots[selected]
     const width = selected.startsWith('PRESS') ? 99 : 54

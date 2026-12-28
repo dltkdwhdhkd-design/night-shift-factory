@@ -137,14 +137,21 @@ def run():
         p.evaluate(probe)
         if rooms and os.getenv("TEAM"):
             p.evaluate((root / "team.js").read_text())
-        coords = p.evaluate(
-            """()=>{const r=$('factory').getBoundingClientRect();return ['TRUCK','G'].map(k=>[r.left+spots[k][0]*r.width/1152,r.top+spots[k][1]*r.height/672])}"""
-        )
+        cdp = p.context.new_cdp_session(p)
+        rect = p.locator("#stick").bounding_box()
+        coords = [
+            dict(x=rect["x"] + rect["width"] * u, y=rect["y"] + rect["height"] * 0.5)
+            for u in (0.88, 0.12)
+        ]
         for i in range(200 if full else int(os.getenv("TAPS", "20"))):
             if full and p.evaluate('state?.phase!=="work"||state.left<40'):
                 break
-            p.touchscreen.tap(*coords[i % 2])
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                dict(type="touchStart", touchPoints=[coords[i % 2]]),
+            )
             p.wait_for_timeout(1150 + ((i * 37) % 180))
+            cdp.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
         if full:
             p.wait_for_function('state.phase==="result"')
             h.wait_for_function('state.phase==="result"')

@@ -113,18 +113,19 @@ with sync_playwright() as w:
        window.emitted=[]
        const fire=()=>{
          if(state?.phase!=="work")return
-         const id=(emitted.length+(i===1?0:1))%2?'G':'TRUCK'
-         emitted.push([Date.now(),id])
-         command('go',id)
+         const dx=(emitted.length+1)%2?-1:1
+         emitted.push([Date.now(),dx])
+         keys={ [dx>0?'KeyD':'KeyA']:1 }
+         move()
        }
        fire()
-       window.changes=setInterval(fire,1400+i*100)
+       window.changes=setInterval(fire,1100+i*100)
     }""",
             i,
         )
     listen.wait_for_timeout(int(os.getenv("DURATION", "24500")))
     commands = [
-        p.evaluate("()=>{clearInterval(window.changes);return emitted}")
+        p.evaluate("()=>{clearInterval(window.changes);release();return emitted}")
         for p in players[1:]
     ]
     stats = listen.evaluate("measure()")

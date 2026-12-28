@@ -127,8 +127,14 @@ try:
             "ws.host.r.teams[1].g.ps[2].bot&&!ws.host.r.teams[0].g.ps[2].bot"
         )
         assert ps[1].evaluate("state.g.ps[2].role===2 && !state.g.ps[2].bot")
-        ps[1].evaluate("command('go','GEN')")
-        ps[1].wait_for_function("state.g.ps[2].h.includes('PACK')")
+        # The helper may already be charging when the new worker takes over.
+        # A tap during that job would correctly cancel it.
+        p = ps[1]
+        if p.evaluate(
+            "state.g.ps[2].target==='GEN' && !state.g.ps[2].job && !state.g.ps[2].h.length"
+        ):
+            p.locator("#operate").tap()
+        p.wait_for_function("state.g.ps[2].h.includes('PACK')")
         print("PASS live transfer and control of new station", flush=True)
         old = ps[1].evaluate("JSON.parse(sessionStorage.shift)")
         slot(2, "#seatRoster").click()

@@ -46,7 +46,7 @@ def metrics(frames, commands):
                 if not ack:
                     seen.append(now[0] - at)
                     ack = True
-                if (now[i][0] - prev[i][0]) * (1 if target == "TRUCK" else -1) > 0.005:
+                if (now[i][0] - prev[i][0]) * target > 0.005:
                     moving.append(now[0] - at)
                     break
         rows.append(

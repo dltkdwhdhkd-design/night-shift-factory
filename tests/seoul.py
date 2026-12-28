@@ -1,6 +1,7 @@
 """Live four-player shipment test on the Seoul relay. Do not run during class."""
 
 import os, time
+from manual_input import approach
 from playwright.sync_api import sync_playwright
 
 url = os.environ["URL"]
@@ -82,6 +83,7 @@ with sync_playwright() as w:
 
     def tap(i, id):
         p = players[i]
+        approach(p,id)
         xy = p.evaluate(
             """id=>{let b=$('factory').getBoundingClientRect(); return [b.x+spots[id][0]*b.width/1152,b.y+spots[id][1]*b.height/672]}""",
             id,

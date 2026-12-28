@@ -208,7 +208,6 @@ class RelayChannel {
         'lookup',
         'restore',
         'ready',
-        'go',
         'use',
         'vote',
         'leave',

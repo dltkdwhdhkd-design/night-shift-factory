@@ -164,11 +164,26 @@ for (const [index, id] of route.entries()) {
   } else {
     if (index === 9) step(g, 100)
     if (index === 10) step(g, 200)
-    E.go(g, p, id, E.line(g, id)?.uid)
-    for (let tick = 0; tick < 220 && g.lesson.step === index; tick++) {
-      if (p.job) E.go(g, p, id, E.line(g, id)?.uid)
-      E.step(g)
+    if (index === 0) {
+      p.auto = { id, route: E.path(p, id) }
+      step(g, 30)
+      assert.equal(p.auto, null)
+      assert.deepEqual([p.x, p.y], [3.5, 6.5])
     }
+    // Direction inputs alone must never trigger the machine.
+    for (const [x, y] of E.path(p, id)) {
+      for (let n = 0; n < 12 && !E.reach(p, id); n++) {
+        p.dx = Math.abs(x - p.x) > 0.101 ? Math.sign(x - p.x) : 0
+        p.dy = Math.abs(y - p.y) > 0.101 ? Math.sign(y - p.y) : 0
+        if (!p.dx && !p.dy) break
+        E.step(g)
+      }
+    }
+    p.dx = p.dy = 0
+    assert.ok(E.reach(p, id), id)
+    assert.equal(g.lesson.step, index)
+    act(g, role, id)
+    for (let n = 0; n < 80 && p.job; n++) E.step(g)
   }
   assert.equal(g.lesson.step, index + 1, id)
 }

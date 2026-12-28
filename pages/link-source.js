@@ -511,7 +511,7 @@ return class FactoryLink {
             const axis = [m.x, m.y, !!m.blur].join('/')
             if (axis !== client.axis) client.fast = true
             client.axis = axis
-          } else if (['go', 'use', 'dash', 'return', 'ping'].includes(m.op)) {
+          } else if (['use', 'dash', 'return', 'ping'].includes(m.op)) {
             client.fast = true
             client.axis = null
           }

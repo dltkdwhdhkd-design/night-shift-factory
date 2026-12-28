@@ -126,10 +126,10 @@ async function test() {
   await until(() => players.every((p) => p.state.phase === 'work'))
   const t0 = Date.now(),
     base = bytes[0]
-  for (const [i, p] of players.entries()) {
-    const id = ['P', 'PRESS_A', 'GEN', 'BOX_S'][i % 4]
-    p.act('go', { id, seq: 1, uid: id === 'PRESS_A' ? 'A1' : undefined })
-  }
+  const work = require('./walk.cjs')
+  await Promise.all(
+    players.filter((p, i) => i % 4 === 0).map((p) => work(p, 'P', 1)),
+  )
   await until(() => players.every((p) => p.state.g?.ps[0].h[0] === 'P'))
   await sleep(2000)
   console.log(

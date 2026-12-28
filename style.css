@@ -549,12 +549,6 @@ progress {
   #watch button {
     width: auto;
   }
-  #bottom:after {
-    content: '설비나 노란 작업 안내를 눌러 보세요. 가로로 돌리면 공장이 커져요.';
-    color: #abc4d6;
-    font-size: 12px;
-    text-align: center;
-  }
   #bar .sp {
     display: none;
   }
@@ -2463,16 +2457,6 @@ th {
     display: none;
   }
 }
-#bottom button.tip:disabled {
-  opacity: 1;
-  cursor: default;
-  color: #dbe8ff;
-  border-color: #5c71a6;
-  background: #1a315b;
-}
-#bottom button.tip:disabled:before {
-  display: none;
-}
 #bottom .tip.recall {
   background: #892c3c;
   color: #ffffa9;
@@ -3743,4 +3727,289 @@ button.lane,
   .seatTools {
     position: static;
   }
+}
+
+/* Manual controls occupy rails beside the floor, never the work area. */
+#manual {
+  display: none;
+}
+#bottom .hintText {
+  padding: 4px 9px;
+  border: 0;
+  border-left: 3px solid #fbc757;
+  text-align: left;
+  justify-content: flex-start;
+  background: #0b1d41;
+  border-radius: 2px 9px 9px 2px;
+}
+#bottom .hintText:before {
+  display: none;
+}
+#play.manual {
+  --pad: clamp(86px, min(16vw, 32dvh), 154px);
+  --rail-space: calc(var(--pad) + 14px);
+  user-select: none;
+  -webkit-user-select: none;
+  padding-inline: max(6px, env(safe-area-inset-left))
+    max(6px, env(safe-area-inset-right));
+  padding-bottom: max(5px, env(safe-area-inset-bottom));
+}
+#play.manual #manual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  padding-inline: 6px;
+}
+#play.manual #watch,
+#play.manual #side,
+#play.manual #bottom .useKey,
+#play.manual #bottom .lesson-action:not(#pressControl),
+#play.manual .lesson-hint {
+  display: none;
+}
+#play.manual #bottom button {
+  touch-action: manipulation;
+}
+#play.manual #bottom .return {
+  touch-action: none;
+}
+#play.manual #bottom .hintText {
+  font-size: clamp(13px, 1.9vw, 17px);
+}
+#stick,
+#operate {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  border-radius: 50%;
+  width: var(--pad);
+  aspect-ratio: 1;
+  padding: 0;
+  cursor: pointer;
+  border: 3px solid #091433;
+}
+#stick {
+  background: radial-gradient(
+    circle,
+    #102852 40%,
+    #1e4174 43%,
+    #244a7c 66%,
+    #487ab0 69%
+  );
+  box-shadow:
+    inset 0 0 0 2px #77a2d8,
+    0 4px #050f2a;
+}
+#stick > * {
+  pointer-events: none;
+}
+#stick i {
+  width: 14%;
+  height: 11%;
+  position: absolute;
+  top: 6%;
+  left: 43%;
+  background: #a6dafe;
+  clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
+  transform-origin: 50% 400%;
+}
+#stick i:nth-child(2) {
+  transform: rotate(90deg);
+}
+#stick i:nth-child(3) {
+  transform: rotate(180deg);
+}
+#stick i:nth-child(4) {
+  transform: rotate(270deg);
+}
+#stick span {
+  display: grid;
+  place-items: center;
+  color: #093659;
+  font-size: calc(var(--pad) * 0.16);
+  width: 52%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #abfff8, #39e1d7 65%, #2cc2ca);
+  box-shadow:
+    inset 0 2px #ebfff9,
+    0 4px #1681a4,
+    0 6px 0 2px #091738;
+}
+#stick.held {
+  border-color: #79ffec;
+}
+#stick.locked {
+  opacity: 0.55;
+}
+#play #operate {
+  width: calc(var(--pad) * 0.82);
+  margin-right: calc(var(--pad) * 0.09);
+  color: #362447;
+  font-size: calc(var(--pad) * 0.203);
+  line-height: 1.15;
+  background: linear-gradient(#fff599, #ffcd40 65%, #ffaf22);
+  box-shadow:
+    inset 0 3px #fffee7,
+    inset 0 -4px #ea8c1e,
+    0 4px #9d4b2b,
+    0 6px 0 2px #071333;
+}
+#play #operate b {
+  color: inherit;
+}
+#play #operate small {
+  color: inherit;
+  font-size: calc(var(--pad) * 0.13);
+  margin-top: 3px;
+}
+#play #operate:disabled {
+  color: #d1e5ff;
+  background: linear-gradient(#426195, #203862);
+  box-shadow:
+    inset 0 2px #6984b5,
+    0 4px #081532;
+  opacity: 1;
+}
+#play #operate:active:enabled {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px #fff595,
+    0 3px #0d1638;
+}
+@media (orientation: landscape) {
+  #play.manual {
+    display: grid;
+    grid-template-columns: var(--rail-space) minmax(0, 1fr) var(--rail-space);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  #play.manual #bar,
+  #play.manual #orders,
+  #play.manual #bottom {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  #play.manual #stage {
+    grid-area: 3 / 2;
+    min-height: 0;
+    container-type: size;
+  }
+  #play.manual #factory {
+    width: min(100cqw, 168cqh);
+    height: auto;
+  }
+  #play.manual #manual {
+    grid-area: 3/1/4/-1;
+    align-self: center;
+  }
+  #play.manual #bottom {
+    grid-row: 4;
+  }
+  #play.manual.training #bottom {
+    min-height: 0;
+  }
+  #play.manual #bottom .lesson-card {
+    padding: 5px 10px;
+  }
+  #play.manual #bottom .hintText {
+    max-width: none;
+    min-width: 0;
+    flex: 1;
+  }
+  #play.manual #bottom .sp {
+    display: none;
+  }
+  #play.manual #bottom #pressControl {
+    flex: 1;
+  }
+}
+@media (orientation: portrait) {
+  #play.manual {
+    --pad: clamp(94px, min(34vw, 17dvh), 170px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    justify-content: safe center;
+    gap: clamp(4px, 1dvh, 12px);
+    overflow-y: auto;
+  }
+  #play.manual #stage {
+    width: 100%;
+    min-height: 0;
+    flex: none;
+  }
+  #play.manual #factory {
+    width: 100%;
+    height: auto;
+  }
+  #play.manual #manual {
+    width: min(100%, 570px);
+    flex: none;
+    align-self: center;
+    padding: 6px 6% 10px;
+  }
+  #play.manual #bottom {
+    flex: none;
+    min-height: 0;
+    padding: 0;
+  }
+  #play.manual #bottom .lesson-card {
+    gap: 8px;
+    padding: 8px;
+  }
+  #play.manual #bottom #pressControl {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  #play.manual #bottom .hintText {
+    font-size: 15px;
+  }
+}
+@media (max-height: 655px) and (orientation: portrait) {
+  #play.manual {
+    gap: 4px;
+  }
+  #play.manual #bar {
+    min-height: 31px;
+  }
+  #play.manual #orders button {
+    padding: 3px 5px;
+    font-size: 12px;
+  }
+  #play.manual #bottom .hintText {
+    font-size: 13px;
+    padding: 3px 6px;
+  }
+  #play.manual #bottom .instruction span {
+    font-size: 13px;
+  }
+  #play.manual #bottom .instruction b {
+    font-size: 16px;
+  }
+  #play.manual.training {
+    --rail: 52px;
+  }
+  #play.manual.training .station .avatar {
+    height: 28px;
+  }
+}
+
+/* A hint about distant machinery must leave both thumb controls visible. */
+#play.manual:not([hidden]) ~ #toast {
+  top: max(6px, env(safe-area-inset-top));
+  bottom: auto;
+  width: max-content;
+  max-width: 90vw;
+  padding: 7px 13px;
+  text-align: center;
+  font-size: 13px;
 }

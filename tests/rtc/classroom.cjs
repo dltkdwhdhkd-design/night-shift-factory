@@ -79,35 +79,41 @@ async function test() {
   await until(() => list.every((p) => p.state?.phase === 'work'))
   const [p1, p2, p3, p4] = list
   let seq = 0
-  let go = (p, id) =>
-    p.act('go', { id, seq: ++seq, uid: id.endsWith('_A') ? 'A1' : undefined })
-  go(p1, 'P')
-  go(p3, 'GEN')
-  go(p4, 'BOX_S')
+  const work = require('./walk.cjs')
+  p1.act('go', { id: 'P', seq: 1 })
+  p1.act('use', { id: 'P', seq: ++seq })
+  await sleep(450)
+  assert.deepEqual([p1.state.g.ps[0].x, p1.state.g.ps[0].y], [3.5, 6.5])
+  assert.deepEqual(p1.state.g.ps[0].h, [])
+  await Promise.all([
+    work(p1, 'P', ++seq),
+    work(p3, 'GEN', ++seq),
+    work(p4, 'BOX_S', ++seq),
+  ])
   await until(() => p1.state.g.ps[0].h.length === 1)
-  go(p1, 'G')
+  await work(p1, 'G', ++seq)
   {
     await until(() => p4.state.g.ps[3].h.length === 1)
-    go(p4, 'PACK_A')
+    await work(p4, 'PACK_A', ++seq)
   }
   await until(() => p1.state.g.ps[0].h.length === 2)
-  go(p1, 'IN_A')
+  await work(p1, 'IN_A', ++seq)
   {
     await until(() => p3.state.g.ps[2].h.length === 1)
-    go(p3, 'POWER_A')
+    await work(p3, 'POWER_A', ++seq)
   }
   await until(
     () => p2.state.g.lines[0].power && !p2.state.g.lines[0].need.length,
   )
-  go(p2, 'PRESS_A')
+  await work(p2, 'PRESS_A', ++seq)
   await until(() => p2.state.g.lines[0].progress >= 36)
   p2.act('use', { id: 'PRESS_A', uid: 'A1', seq: ++seq })
   await until(() => p2.state.g.hits === 1)
   {
     await until(() => p4.state.g.lines[0].stage === 4)
-    go(p4, 'PACK_A')
+    await work(p4, 'PACK_A', ++seq)
     await until(() => p4.state.g.ps[3].h[0] === 'A')
-    go(p4, 'TRUCK')
+    await work(p4, 'TRUCK', ++seq)
   }
   await until(() => h.state.g.ships === 1)
   console.log(

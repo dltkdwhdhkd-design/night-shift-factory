@@ -27,12 +27,62 @@ def run(page):
         )
         page.touchscreen.tap(x, y)
 
+    # Hold the actual joystick at one of its eight directions until the
+    # player reaches the indicated coordinate. Releasing must stop movement.
+    cdp = page.context.new_cdp_session(page)
+
+    def walk(axis, direction, stop):
+        rect = page.locator("#stick").bounding_box()
+        center = dict(
+            x=rect["x"] + rect["width"] * 0.5, y=rect["y"] + rect["height"] * 0.5
+        )
+
+        def event(kind, points):
+            cdp.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=points))
+
+        event("touchStart", [center])
+        center[axis] += rect["width"] * 0.4 * direction
+        event("touchMove", [center])
+        try:
+            page.wait_for_function(
+                "([k,d,end])=>d*(state.g.ps[state.b][k]-end)>=0",
+                arg=[axis, direction, stop],
+                timeout=3000,
+            )
+        finally:
+            event("touchEnd", [])
+        page.wait_for_timeout(135)
+        before = page.evaluate("[state.g.ps[state.b].x,state.g.ps[state.b].y]")
+        page.wait_for_timeout(150)
+        assert page.evaluate("[state.g.ps[state.b].x,state.g.ps[state.b].y]") == before
+
+    def walk_to_step(step):
+        for a in {
+            0: [("x", -1, 2.6), ("y", -1, 3.9)],
+            1: [("y", 1, 6.0)],
+            2: [("x", 1, 5.2), ("y", -1, 5.6)],
+            4: [("x", -1, 10.6), ("y", -1, 5.6)],
+            5: [("y", -1, 5.6)],
+            8: [("x", -1, 16.8), ("y", -1, 5.55)],
+            10: [("x", 1, 21.9)],
+        }.get(step, []):
+            walk(*a)
+
     touch("C")
     page.wait_for_function("!document.querySelector('#toast').hidden")
     assert page.evaluate("state.g.lesson.step === 0")
+    touch("P")
+    page.keyboard.press("Space")
+    page.evaluate("send('go',{id:'P',seq:1})")
+    page.wait_for_timeout(650)
+    assert page.evaluate(
+        "state.g.lesson.step===0 && !state.g.ps[0].auto && state.g.ps[0].x===3.5 && state.g.ps[0].y===6.5"
+    )
+    assert page.locator("#operate").is_disabled()
     for step, role in enumerate([0, 0, 0, 2, 2, 1, 1, 3, 3, 3, 3]):
         page.wait_for_function("n=>state.g.lesson.step===n", arg=step)
         assert page.evaluate("state.b") == role
+        walk_to_step(step)
         if step == 6:
             page.wait_for_function("state.g.lines[0].progress===40")
             page.wait_for_timeout(800)
@@ -62,7 +112,7 @@ def run(page):
         elif step == 3:
             page.keyboard.press("Space")
         else:
-            page.locator(".lesson-action").tap()
+            page.locator("#pressControl" if step == 6 else "#operate").tap()
     page.wait_for_function("state?.phase==='result'")
     assert page.evaluate("state.history[0].ships===1 && state.history[0].hits===1")
     page.locator(".graduation .gold").tap()
@@ -72,7 +122,13 @@ def run(page):
     page.locator("dialog .x").tap()
     page.locator("#home .learn").tap()
     page.wait_for_function("state?.g?.lesson?.step===0")
-    page.locator(".lesson-action").tap()
+    page.keyboard.down("ArrowLeft")
+    page.wait_for_function("state.g.ps[0].x<2.6")
+    page.keyboard.up("ArrowLeft")
+    page.keyboard.down("KeyW")
+    page.wait_for_function("state.g.ps[0].target==='P'")
+    page.keyboard.up("KeyW")
+    page.keyboard.press("Space")
     page.wait_for_function("state.g.lesson.step===1")
     page.locator(".restart").tap()
     page.wait_for_function("state.g.lesson.step===0")

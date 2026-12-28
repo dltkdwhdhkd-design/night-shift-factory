@@ -756,9 +756,8 @@ function goal(g, p) {
     }
   }
 }
-function go(g, p, id, uid) {
-  if (!Object.hasOwn(devices, id)) return
-  // Duplicate taps must not restart a charge, repair or packing job.
+function routeHelper(g, p, id, uid) {
+  if (!p.bot || !Object.hasOwn(devices, id)) return
   if (p.job?.id === id || (p.auto?.id === id && p.auto.uid === uid)) return
   p.auto = { id, uid, route: path(p, id) }
   p.dx = p.dy = 0
@@ -790,24 +789,14 @@ function move(g, p) {
     p.holding = id === 'return'
     if (!id || p.holding) p.auto = null
     else if (p.auto?.id !== id || p.auto.uid !== line(g, id)?.uid)
-      go(g, p, id, line(g, id)?.uid)
+      routeHelper(g, p, id, line(g, id)?.uid)
   }
   let dx = p.dx,
     dy = p.dy,
     speed = ((g.up.includes(1) ? 4.6 : 4) * (p.bot ? 0.85 : 1)) / 20
   let oily = () => ['oilW', 'oilE'].some((k) => g.events[k] && oil(p, k))
-  if (p.auto && !p.bot) {
-    let id = p.auto.id,
-      l = line(g, id)
-    if (
-      (l && p.auto.uid !== l.uid) ||
-      busy(g, id) ||
-      (id.startsWith('PRESS') && l.stage === 2)
-    ) {
-      p.auto = null
-      message(g, p, '대상이 바뀌었어요')
-    }
-  }
+  // Discard legacy routes on restored seats. Humans only move with input.
+  if (!p.bot) p.auto = null
   if (p.auto) {
     let { route, id, uid } = p.auto
     if (reach(p, id)) {
@@ -832,6 +821,19 @@ function move(g, p) {
         route.shift()
       if (!route.length) p.auto = null
       else {
+        // Keep helpers at walking speed across collinear cell centres.
+        // At a corner the exact waypoint still matters for collision.
+        if (
+          route.length > 1 &&
+          Math.hypot(route[0][0] - p.x, route[0][1] - p.y) < speed
+        ) {
+          const [[x, y], [nx, ny]] = route
+          if (
+            (x === nx && Math.abs(x - p.x) < 0.001) ||
+            (y === ny && Math.abs(y - p.y) < 0.001)
+          )
+            route.shift()
+        }
         dx = route[0][0] - p.x
         dy = route[0][1] - p.y
         speed = Math.min(speed, Math.hypot(dx, dy))
@@ -986,7 +988,9 @@ function step(g, live = true) {
   if (g.race) raceStep(g)
   if (g.lesson) {
     const next = lessonStep(g)
-    if (g.lesson.role !== next.role) reset(g.ps[g.lesson.role])
+    const worker = g.ps[g.lesson.role]
+    if (worker.job || next.step === 6) worker.dx = worker.dy = 0
+    if (g.lesson.role !== next.role) reset(worker)
     g.lesson = next
     // No deadlines, additional orders, incidents or automatic product returns.
     return
@@ -1047,7 +1051,6 @@ module.exports = {
   reset,
   recall,
   target,
-  go,
   line,
   hint,
   goal,

@@ -382,7 +382,11 @@ function snapshot(r, ws, list) {
         auto: p.auto?.id,
         ...(b === p.i
           ? {
-              target: E.target(g, p),
+              target: g.lesson
+                ? g.lesson.id && E.reach(p, g.lesson.id)
+                  ? g.lesson.id
+                  : undefined
+                : E.target(g, p),
               cd: p.cd,
               ret: p.ret,
               ping: p.ping || undefined,
@@ -657,12 +661,12 @@ function handle(ws, m) {
   if (host || !loc) return
   let { s, t, p, b } = loc,
     g = t.g
-  if (r.lesson) {
+  if (r.lesson && op !== 'move') {
     if (op === 'restartLesson') return start(r)
     if (r.phase !== 'work' || r.paused || !g.lesson.id || p.job || p.auto)
       return
     if (
-      !['go', 'use'].includes(op) ||
+      op !== 'use' ||
       m.id !== g.lesson.id ||
       m.mold ||
       m.step !== g.lesson.step ||
@@ -687,6 +691,8 @@ function handle(ws, m) {
     t.votes[b] = m.n
   if (r.phase !== 'work' || !p || g.race?.finished) return
   if (op === 'move') {
+    // Stay beside the machine through a guided job or timing exercise.
+    if (g.lesson && (p.job || g.lesson.step === 6)) return
     p.dx = [1, -1].includes(m.x) ? m.x : 0
     p.dy = [1, -1].includes(m.y) ? m.y : 0
     p.moveAt = now()
@@ -710,11 +716,7 @@ function handle(ws, m) {
       p.ping = 40
     }
   }
-  if (
-    ['go', 'use'].includes(op) &&
-    Number.isSafeInteger(m.seq) &&
-    m.seq > ws.seq
-  ) {
+  if (op === 'use' && Number.isSafeInteger(m.seq) && m.seq > ws.seq) {
     ws.seq = m.seq
     if (
       typeof m.id !== 'string' ||
@@ -722,10 +724,7 @@ function handle(ws, m) {
       m.uid !== E.line(g, m.id)?.uid
     )
       return
-    if (op === 'go') {
-      if (m.id.startsWith('PRESS') && E.line(g, m.id)?.stage === 2) return
-      E.go(g, p, m.id, m.uid)
-    } else if (p.queue.length < 4) {
+    if (p.queue.length < 4 && E.reach(p, m.id)) {
       p.auto = null
       p.lag = r.mode === 'practice' ? 0 : ws.lag
       p.queue.push({

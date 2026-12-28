@@ -2,6 +2,7 @@
 and an in-process private MQTT relay. No load is sent to any shared service."""
 
 import asyncio
+from manual_input import driver
 import json
 import os
 import statistics
@@ -78,22 +79,13 @@ play = """()=>{
     trace.frames++
     if(!trace.seen.includes(state.g.level))trace.seen.push(state.g.level)
   }
-  let last='',at=0
   window.act=setInterval(()=>{
-    if(!active() || !state.g)return
-    const btn=document.querySelector('#bottom .tip')
-    if(!btn || btn.disabled)return
-    const target=task(state.g,state.g.ps[state.b]).id
-    if(!target)return
-    const press=btn.id==='pressControl'
-    if(press && !btn.matches('.ready'))return
-    const key=target+press
-    if(key===last && performance.now()-at<850)return
-    last=key;at=performance.now();trace.taps++
-    if(press)trace.presses++
-    if(target.startsWith('FIT'))trace.parts++
-    btn.click()
-  },185)
+    const action=testInput(performance.now())
+    if(!action)return
+    trace.taps++
+    if(action.press)trace.presses++
+    if(action.id.startsWith('FIT'))trace.parts++
+  },90)
 }"""
 
 
@@ -145,6 +137,7 @@ async def run(addr):
             )
             await p.wait_for_function('state?.phase==="lobby"')
             await p.get_by_text("준비 완료", exact=True).tap()
+            await p.evaluate(driver)
             await p.evaluate(play)
             return await p.evaluate("[state.a,state.b]")
 

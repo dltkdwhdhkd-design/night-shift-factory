@@ -1,6 +1,6 @@
 // Read actual sprite coordinates on the observing student's screen.
-// Each row holds a wall clock time and the three peer positions and goals.
-() => {
+// Each row holds a wall clock time and the three peer positions and directions.
+;() => {
   const frames = []
   const paint = draw
   draw = function (...args) {
@@ -11,7 +11,7 @@
       ...[1, 2, 3].map((i) => [
         lastPaint[i]?.x,
         lastPaint[i]?.y,
-        state.g.ps[i].auto || '',
+        state.tracks?.[i]?.length === 2 ? state.tracks[i][0] : 0,
       ]),
     ])
   }

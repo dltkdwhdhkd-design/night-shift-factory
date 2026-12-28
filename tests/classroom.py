@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright
 import os
+from manual_input import approach
 url=os.getenv('URL','http://localhost:3000')
 with sync_playwright() as w:
  b=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
@@ -23,6 +24,7 @@ with sync_playwright() as w:
  h.wait_for_function('state.seats.flat().filter(v=>v[2]).length===5')
  h.click('text=근무 시작');h.wait_for_function('state.phase==="work"')
  def command(i,k):
+  approach(ps[i],k)
   ps[i].evaluate('id=>{const el=document.getElementById("factory"),r=el.getBoundingClientRect(),[x,y]=spots[id]; el.dispatchEvent(new MouseEvent("click",{clientX:r.left+x*r.width/1152,clientY:r.top+y*r.height/672}))}',k)
  def wait(i,expr):
   ps[i].wait_for_function('state.g.'+expr)

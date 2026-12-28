@@ -1,6 +1,6 @@
 // Observe real draw calls, the player's yellow ring and network-confirmed
-// destinations on the normal game canvas. No simulation data is modified.
-() => {
+// directions on the normal game canvas. No simulation data is modified.
+;() => {
   const frames = [],
     renders = [],
     updates = [],
@@ -12,7 +12,14 @@
     ws.game.run = function (seat, packet) {
       const res = run(seat, packet)
       for (const op of packet.ops)
-        if (op.op === 'go' && op.seq < 100000) accepted.push(op.seq)
+        if (
+          op.op === 'move' &&
+          op.trace &&
+          op.x &&
+          seat.view === 0 &&
+          seat.key === seat.r?.teams[0].seats[0].key
+        )
+          accepted.push(op.trace)
       return res
     }
   }
@@ -20,30 +27,22 @@
     lastPos = null,
     pending = null
   const now = () => performance.now()
-  let downAt
-  $('factory').addEventListener(
-    'pointerdown',
-    (e) => {
-      downAt = e.timeStamp
-    },
-    true,
-  )
   const oldDraw = draw,
     oldOval = oval,
-    oldRender = render,
-    oldBox = box
-  const point = () => state?.g?.ps[state.b]
+    oldRender = render
+  const direction = () => state.nav?.[1] || 0
   const observer = new PerformanceObserver((list) => {
     for (const item of list.getEntries()) longTasks.push(item.duration)
   })
   observer.observe({ entryTypes: ['longtask'] })
-  $('factory').addEventListener(
-    'click',
+  $('stick').addEventListener(
+    'pointerdown',
     (e) => {
+      const r = $('stick').getBoundingClientRect()
       pending = {
         at: now(),
-        downAt,
-        id: hitMachine(e),
+        downAt: e.timeStamp,
+        id: e.clientX < r.x + r.width / 2 ? -1 : 1,
         start: lastPos,
         eventLag: now() - e.timeStamp,
       }
@@ -51,18 +50,6 @@
     },
     true,
   )
-  box = function (...args) {
-    if (
-      pending &&
-      args[6] === 5 &&
-      args[7] === '#fff' &&
-      c.canvas.id === 'factory'
-    ) {
-      const [x, y] = spots[pending.id] || []
-      if (args[0] === x - 27 && args[1] === y - 27) pending.selected = true
-    }
-    return oldBox(...args)
-  }
   oval = function (...args) {
     if (args[2] === 32 && args[3] === 14 && c.canvas.id === 'factory')
       lastPos = args.slice(0, 2)
@@ -72,14 +59,14 @@
     const start = now()
     oldDraw(...args)
     const t = now(),
-      p = point()
-    frames.push([t, t - start, ...(lastPos || [0, 0]), p?.auto])
-    if (pending?.selected) {
+      dir = direction()
+    frames.push([t, t - start, ...(lastPos || [0, 0]), dir])
+    if (pending && $('stick').classList.contains('held')) {
       pending.feedback ??= t - pending.at
       if (
         pending.start &&
         lastPos &&
-        (lastPos[0] - pending.start[0]) * (pending.id === 'G' ? -1 : 1) >= 1
+        (lastPos[0] - pending.start[0]) * pending.id >= 1
       )
         pending.forward ??= t - pending.at
       if (
@@ -92,12 +79,12 @@
       )
         pending.motion ??= t - pending.at
     }
-    if (pending && p?.auto === pending.id && !pending.draw)
+    if (pending && dir === pending.id && !pending.draw)
       pending.draw = t - pending.at
   }
   render = function (...args) {
     let start = now()
-    if (pending && point()?.auto === pending.id && !pending.ack)
+    if (pending && direction() === pending.id && !pending.ack)
       pending.ack = start - pending.at
     if (state.g && state.g.t !== lastTick) {
       lastTick = state.g.t

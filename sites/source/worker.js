@@ -37,7 +37,7 @@ async function play(env, packet, ctx) {
       packet.coordinator ||
       !session ||
       ops.some(
-        (o) => !['move', 'go', 'use', 'ping', 'dash', 'return'].includes(o.op),
+        (o) => !['move', 'use', 'ping', 'dash', 'return'].includes(o.op),
       )
     const record = await query(
       sync
@@ -68,7 +68,7 @@ async function play(env, packet, ctx) {
       !teacher &&
       time - r.time < 1800 &&
       ops.every((o) =>
-        ['move', 'go', 'use', 'ping', 'dash', 'return'].includes(o.op),
+        ['move', 'use', 'ping', 'dash', 'return'].includes(o.op),
       )
     if (fast) {
       if (ops.length || time - ws.last > 1800) {
